@@ -7,6 +7,7 @@ since they may echo the key back.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 import httpx
@@ -110,13 +111,28 @@ async def check(  # noqa: PLR0911, PLR0912, PLR0913 — one flat branch per outc
     return ProviderTestResult(ok=True)
 
 
+async def _can_chat(http: httpx.AsyncClient, base_url: str, name: str) -> bool:
+    """False only when Ollama says the model cannot chat (e.g. embeddings).
+    Older servers report no capabilities; those models are kept."""
+    try:
+        resp = await http.post(
+            f"{base_url.rstrip('/')}/api/show",
+            json={"model": name},
+            timeout=TIMEOUT_SECONDS,
+        )
+        caps = resp.json().get("capabilities") if resp.status_code == 200 else None  # noqa: PLR2004
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return True
+    return not isinstance(caps, list) or "completion" in caps
+
+
 async def list_ollama_models(
     base_url: str,
     *,
     client: httpx.AsyncClient | None = None,
     settings: Settings | None = None,
 ) -> list[str]:
-    """Names of the models installed on an Ollama server, sorted.
+    """Names of the chat models installed on an Ollama server, sorted.
 
     Used by the setup catalogue, so a resumed wizard still offers Ollama
     models after the name typed in the browser is gone. Best effort: an
@@ -141,9 +157,11 @@ async def list_ollama_models(
         models = resp.json().get("models")
         if not isinstance(models, list):
             return []
-        return sorted(
+        names = sorted(
             {m["name"] for m in models if isinstance(m, dict) and m.get("name")}
         )
+        chat = await asyncio.gather(*(_can_chat(http, base_url, n) for n in names))
+        return [n for n, ok in zip(names, chat, strict=True) if ok]
     except (httpx.HTTPError, ValueError, AttributeError):
         return []
     finally:

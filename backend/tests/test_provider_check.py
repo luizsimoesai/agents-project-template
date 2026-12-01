@@ -1,6 +1,7 @@
 """Server-side "Test connection": minimal call, short timeout, fixed messages."""
 
 import base64
+import json
 
 import httpx
 import pytest
@@ -94,6 +95,8 @@ async def test_ollama_lists_tags_and_checks_model() -> None:
     tags = {"models": [{"name": "llama3.2:latest"}, {"name": "qwen3:8b"}]}
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/show":
+            return httpx.Response(200, json={"capabilities": ["completion"]})
         assert str(request.url) == "http://localhost:11434/api/tags"
         return httpx.Response(200, json=tags)
 
@@ -135,6 +138,8 @@ async def test_fake_provider(key: str, ok: bool) -> None:
 
 async def test_list_ollama_models_returns_installed_names() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/show":
+            return httpx.Response(200, json={"capabilities": ["completion"]})
         assert str(request.url) == "http://localhost:11434/api/tags"
         return httpx.Response(
             200,
@@ -189,3 +194,21 @@ async def test_list_ollama_models_respects_the_url_guard() -> None:
     )
     assert names == []
     assert called is False
+
+
+async def test_list_ollama_models_keeps_only_chat_models() -> None:
+    caps = {
+        "qwen3.5:0.8b": ["completion", "tools"],
+        "bge-m3:latest": ["embedding"],
+        "old-model": None,  # older Ollama: no capabilities field → kept
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": n} for n in caps]})
+        name = json.loads(request.content)["model"]
+        body = {} if caps[name] is None else {"capabilities": caps[name]}
+        return httpx.Response(200, json=body)
+
+    names = await list_ollama_models("http://localhost:11434", client=_client(handler))
+    assert names == ["old-model", "qwen3.5:0.8b"]
