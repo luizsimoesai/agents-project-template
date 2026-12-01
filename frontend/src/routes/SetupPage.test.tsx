@@ -78,4 +78,46 @@ describe("SetupPage", () => {
     await waitFor(() => expect(bodies).toEqual([{ status: "in_progress", step: "models" }]))
     await waitFor(() => expect(current()).toContain("Models"))
   })
+
+  it("Back on Models shows Providers without saving", async () => {
+    const progress: unknown[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes("/setup/catalog")) return json([])
+        if (url.endsWith("/api/v1/providers")) return json([])
+        if (url.endsWith("/setup/progress")) progress.push(JSON.parse(String(init?.body)))
+        if (url.endsWith("/setup/status")) return json(setupStatus({ onboarding_step: "models" }))
+        return json([])
+      }),
+    )
+    renderSetup(<SetupPage />, setupStatus({ onboarding_step: "models" }))
+    await userEvent.click(await screen.findByRole("button", { name: "Back" }))
+    expect(await screen.findByRole("heading", { name: "Connect a model provider" })).toBeInTheDocument()
+    expect(current()).toContain("Providers")
+    expect(progress).toEqual([])
+  })
+
+  it("skipping the assistant moves on to the summary", async () => {
+    const progress: unknown[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.endsWith("/setup/progress")) {
+          const body = JSON.parse(String(init?.body))
+          progress.push(body)
+          return json(setupStatus({ onboarding_step: body.step }))
+        }
+        if (url.endsWith("/setup/status")) return json(setupStatus({ onboarding_step: "assistant" }))
+        return json([])
+      }),
+    )
+    renderSetup(<SetupPage />, setupStatus({ onboarding_step: "assistant" }))
+    await userEvent.click(await screen.findByRole("button", { name: "Skip for now" }))
+    expect(await screen.findByRole("heading", { name: "You're all set" })).toBeInTheDocument()
+    expect(progress).toEqual([{ status: "in_progress", step: "summary" }])
+    expect(screen.queryByRole("button", { name: "Skip setup" })).not.toBeInTheDocument()
+  })
 })

@@ -26,6 +26,7 @@ export function renderSetup(ui: React.ReactElement, status?: SetupStatus) {
     [
       { path: "/setup", element: ui },
       { path: "/admin", element: <p>admin page</p> },
+      { path: "/assistants", element: <p>assistants page</p> },
       { path: "/assistants/:id/threads", element: <p>chat page</p> },
     ],
     { initialEntries: ["/setup"] },
