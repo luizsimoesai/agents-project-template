@@ -44,7 +44,9 @@ async def test_create_user_success(mock_session, user_factory):
     _make_refresh_side_effect(mock_session)
     service = UserService(mock_session)
 
-    data = UserCreate(name="Alice", email="alice@example.com", password="securepass")
+    data = UserCreate(
+        name="Alice", email="alice@example.com", password="secure-passphrase"
+    )
     result = await service.create_user(data)
 
     mock_session.add.assert_called_once()
@@ -65,7 +67,7 @@ async def test_create_user_duplicate_email_raises_409(mock_session):
     )
     service = UserService(mock_session)
 
-    data = UserCreate(name="Bob", email="bob@example.com", password="securepass")
+    data = UserCreate(name="Bob", email="bob@example.com", password="secure-passphrase")
     with pytest.raises(HTTPException) as exc_info:
         await service.create_user(data)
 

@@ -97,7 +97,7 @@ class TestRegister:
             json={
                 "name": "New User",
                 "email": "new@example.com",
-                "password": "securepass",
+                "password": "secure-passphrase",
             },
         )
 
@@ -119,7 +119,7 @@ class TestRegister:
             json={
                 "name": "Dup User",
                 "email": "dup@example.com",
-                "password": "securepass",
+                "password": "secure-passphrase",
             },
         )
 
@@ -152,7 +152,7 @@ class TestLogin:
 
         resp = await client.post(
             "/api/v1/auth/login",
-            json={"email": "test@example.com", "password": "password123"},
+            json={"email": "test@example.com", "password": "correct-horse-battery"},
         )
 
         assert resp.status_code == _HTTP_200
@@ -176,7 +176,7 @@ class TestLogin:
 
         resp = await client.post(
             "/api/v1/auth/login",
-            json={"email": "test@example.com", "password": "wrongpass"},
+            json={"email": "test@example.com", "password": "wrong-password-here"},
         )
 
         assert resp.status_code == _HTTP_401
@@ -190,7 +190,7 @@ class TestLogin:
 
         resp = await client.post(
             "/api/v1/auth/login",
-            json={"email": "inactive@example.com", "password": "password123"},
+            json={"email": "inactive@example.com", "password": "correct-horse-battery"},
         )
 
         assert resp.status_code == _HTTP_401
@@ -310,7 +310,7 @@ class TestChangePassword:
                 "/api/v1/auth/change-password",
                 headers={"Authorization": "Bearer dummy"},
                 json={
-                    "current_password": "password123",
+                    "current_password": "correct-horse-battery",
                     "new_password": "brand-new-password",
                 },
                 cookies={"refresh_token": "old.refresh.token"},
@@ -321,7 +321,7 @@ class TestChangePassword:
         mock_auth_svc.change_password.assert_awaited_once()
         called_user_id, called_data = mock_auth_svc.change_password.await_args.args
         assert called_user_id == user.id
-        assert called_data.current_password == "password123"
+        assert called_data.current_password == "correct-horse-battery"
         assert called_data.new_password == "brand-new-password"
         # Refresh cookie cleared (Set-Cookie clears with Path=/api/v1/auth)
         set_cookie = resp.headers.get("set-cookie", "")
@@ -335,7 +335,7 @@ class TestChangePassword:
             resp = await client.post(
                 "/api/v1/auth/change-password",
                 json={
-                    "current_password": "password123",
+                    "current_password": "correct-horse-battery",
                     "new_password": "brand-new-password",
                 },
             )
@@ -381,8 +381,8 @@ class TestChangePassword:
                 "/api/v1/auth/change-password",
                 headers={"Authorization": "Bearer dummy"},
                 json={
-                    "current_password": "password123",
-                    "new_password": "password123",
+                    "current_password": "correct-horse-battery",
+                    "new_password": "correct-horse-battery",
                 },
             )
 
@@ -390,7 +390,7 @@ class TestChangePassword:
         assert "different from current" in resp.json()["detail"]
 
     async def test_short_new_password_returns_422(self, test_app):
-        """Pydantic validator rejects new_password shorter than 8 chars."""
+        """Pydantic validator rejects new_password shorter than 12 chars."""
         user = _make_user_read()
         test_app.dependency_overrides[get_current_user] = lambda: user
         # get_auth_service must also be overridden — the real dependency
@@ -405,7 +405,7 @@ class TestChangePassword:
                 "/api/v1/auth/change-password",
                 headers={"Authorization": "Bearer dummy"},
                 json={
-                    "current_password": "password123",
+                    "current_password": "correct-horse-battery",
                     "new_password": "short",
                 },
             )

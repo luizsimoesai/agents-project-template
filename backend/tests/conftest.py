@@ -26,7 +26,7 @@ from src.models.user import User
 
 # Pre-compute a bcrypt hash with low rounds (4) for test speed.
 # Production uses rounds=12; we use 4 here so tests run in milliseconds.
-_PLAIN_PASSWORD = "password123"
+_PLAIN_PASSWORD = "correct-horse-battery"
 _PASSWORD_HASH = bcrypt.hashpw(
     _PLAIN_PASSWORD.encode(), bcrypt.gensalt(rounds=4)
 ).decode()

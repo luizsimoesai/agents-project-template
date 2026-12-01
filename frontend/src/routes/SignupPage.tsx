@@ -8,12 +8,15 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { apiRegister } from "@/lib/api/auth"
+import { PasswordField } from "@/components/auth/PasswordField"
+import { passwordWithConfirmation } from "@/lib/validation/password"
 
-const schema = z.object({
-  name: z.string().min(1, "Name is required"),
-  email: z.string().email("Invalid email"),
-  password: z.string().min(8, "Minimum 8 characters"),
-})
+const schema = z
+  .object({
+    name: z.string().min(1, "Name is required"),
+    email: z.string().email("Invalid email"),
+  })
+  .and(passwordWithConfirmation())
 
 type FormData = z.infer<typeof schema>
 
@@ -25,7 +28,7 @@ export default function SignupPage() {
 
   async function onSubmit(data: FormData) {
     try {
-      await apiRegister(data)
+      await apiRegister({ name: data.name, email: data.email, password: data.password })
       toast.success("Account created! Please sign in.")
       navigate("/login")
     } catch (err) {
@@ -52,11 +55,21 @@ export default function SignupPage() {
               <Input id="email" type="email" placeholder="you@example.com" {...register("email")} />
               {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" {...register("password")} />
-              {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
-            </div>
+            <PasswordField
+              id="password"
+              label="Password"
+              autoComplete="new-password"
+              hint="At least 12 characters."
+              error={errors.password?.message}
+              {...register("password")}
+            />
+            <PasswordField
+              id="confirmPassword"
+              label="Confirm password"
+              autoComplete="new-password"
+              error={errors.confirmPassword?.message}
+              {...register("confirmPassword")}
+            />
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? "Creating…" : "Create account"}
             </Button>

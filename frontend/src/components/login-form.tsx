@@ -9,10 +9,12 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { login } from "@/lib/api/auth"
+import { PasswordField } from "@/components/auth/PasswordField"
+import { passwordSchema } from "@/lib/validation/password"
 
 const schema = z.object({
   email: z.string().email("Invalid email"),
-  password: z.string().min(1, "Password is required"),
+  password: passwordSchema,
 })
 
 type FormData = z.infer<typeof schema>
@@ -46,11 +48,13 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
               <Input id="email" type="email" placeholder="you@example.com" {...register("email")} />
               {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" {...register("password")} />
-              {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
-            </div>
+            <PasswordField
+              id="password"
+              label="Password"
+              autoComplete="current-password"
+              error={errors.password?.message}
+              {...register("password")}
+            />
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? "Signing in…" : "Sign in"}
             </Button>

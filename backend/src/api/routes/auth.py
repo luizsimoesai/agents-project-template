@@ -159,7 +159,7 @@ async def change_password(
     Errors:
       * 401 — Bearer missing/invalid/expired or user inactive.
       * 400 — current password wrong, or new password equals current.
-      * 422 — new_password shorter than 8 characters.
+      * 422 — new_password shorter than 12 characters.
       * 429 — rate limit (5/min per IP).
     """
     await auth_service.change_password(current_user.id, data)

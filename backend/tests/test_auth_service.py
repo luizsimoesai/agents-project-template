@@ -35,7 +35,7 @@ async def test_login_success_returns_token_response(mock_session, user_factory):
     mock_session.execute.return_value = _make_execute_result(user)
 
     service = AuthService(mock_session)
-    data = LoginRequest(email=user.email, password="password123")
+    data = LoginRequest(email=user.email, password="correct-horse-battery")
     result = await service.login(data)
 
     assert isinstance(result, TokenPair)
@@ -54,7 +54,7 @@ async def test_login_unknown_email_raises_401(mock_session):
     mock_session.execute.return_value = _make_execute_result(None)
 
     service = AuthService(mock_session)
-    data = LoginRequest(email="nobody@example.com", password="password123")
+    data = LoginRequest(email="nobody@example.com", password="correct-horse-battery")
 
     with pytest.raises(HTTPException) as exc_info:
         await service.login(data)
@@ -74,7 +74,7 @@ async def test_login_wrong_password_raises_401(mock_session, user_factory):
     mock_session.execute.return_value = _make_execute_result(user)
 
     service = AuthService(mock_session)
-    data = LoginRequest(email=user.email, password="wrongpass")
+    data = LoginRequest(email=user.email, password="wrong-password-here")
 
     with pytest.raises(HTTPException) as exc_info:
         await service.login(data)
@@ -94,7 +94,7 @@ async def test_login_inactive_user_raises_401(mock_session, user_factory):
     mock_session.execute.return_value = _make_execute_result(user)
 
     service = AuthService(mock_session)
-    data = LoginRequest(email=user.email, password="password123")
+    data = LoginRequest(email=user.email, password="correct-horse-battery")
 
     with pytest.raises(HTTPException) as exc_info:
         await service.login(data)
@@ -115,7 +115,7 @@ async def test_login_verify_password_called_when_user_not_found(mock_session):
     patch_target = "src.services.auth_service._verify_password"
     with patch(patch_target, return_value=False) as mock_verify:
         service = AuthService(mock_session)
-        data = LoginRequest(email="ghost@example.com", password="password123")
+        data = LoginRequest(email="ghost@example.com", password="correct-horse-battery")
 
         with pytest.raises(HTTPException):
             await service.login(data)
@@ -123,7 +123,7 @@ async def test_login_verify_password_called_when_user_not_found(mock_session):
         mock_verify.assert_called_once()
         # The dummy hash (not the user's hash) should have been passed
         call_args = mock_verify.call_args
-        assert call_args[0][0] == "password123"
+        assert call_args[0][0] == "correct-horse-battery"
         # The hash passed is the static dummy hash used for timing safety
         assert call_args[0][1].startswith("$2b$12$")
 
@@ -292,7 +292,7 @@ class TestChangePassword:
 
         service = AuthService(mock_session)
         data = PasswordChangeRequest(
-            current_password="password123",
+            current_password="correct-horse-battery",
             new_password="brand-new-password",
         )
         await service.change_password(user.id, data)
@@ -301,7 +301,7 @@ class TestChangePassword:
         # password — not the old one).
         assert user.password_hash != original_hash
         assert bcrypt.checkpw(b"brand-new-password", user.password_hash.encode())
-        assert not bcrypt.checkpw(b"password123", user.password_hash.encode())
+        assert not bcrypt.checkpw(b"correct-horse-battery", user.password_hash.encode())
         # All refresh sessions invalidated.
         assert user.refresh_jti is None
         mock_session.commit.assert_awaited()
@@ -339,8 +339,8 @@ class TestChangePassword:
         service = AuthService(mock_session)
         # Both current and new are the seeded password.
         data = PasswordChangeRequest(
-            current_password="password123",
-            new_password="password123",
+            current_password="correct-horse-battery",
+            new_password="correct-horse-battery",
         )
 
         with pytest.raises(HTTPException) as exc_info:
