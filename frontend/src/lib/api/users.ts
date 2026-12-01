@@ -1,16 +1,6 @@
+import { throwOnError } from "./errors"
 import { apiClient } from "./client"
 import type { UserRead, UserUpdate } from "@/lib/types"
-
-async function throwOnError(res: Response, fallback: string): Promise<never> {
-  let detail = fallback
-  try {
-    const err = await res.json()
-    if (typeof err.detail === "string") detail = err.detail
-  } catch {
-    // non-JSON body, use fallback
-  }
-  throw new Error(detail)
-}
 
 export async function fetchCurrentUser(): Promise<UserRead> {
   const res = await apiClient("/api/v1/auth/me")

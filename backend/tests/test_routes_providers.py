@@ -193,3 +193,13 @@ async def test_no_provider_response_contains_key(
     ]
     for resp in responses:
         assert SECRET not in resp.text
+
+
+async def test_validation_error_does_not_echo_the_key(
+    client: httpx.AsyncClient,
+) -> None:
+    """A 422 must not return the submitted body (FastAPI includes `input`)."""
+    resp = await client.put("/api/v1/providers/openai", json={"api_key": SECRET})
+    assert resp.status_code == 422  # noqa: PLR2004
+    assert SECRET not in resp.text
+    assert resp.json()["detail"][0]["loc"] == ["body", "current_password"]

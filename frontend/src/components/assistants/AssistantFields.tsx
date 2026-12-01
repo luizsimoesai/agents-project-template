@@ -47,9 +47,11 @@ export function assistantPayload(data: AssistantFormData, assistant?: AssistantR
     name: data.name,
     description: data.description || undefined,
     graph_id: data.graph_id,
-    ...(data.model ? { config: { configurable: { model: data.model } } } : {}),
+    // The model goes in the runtime context (src/agent/model.py Context):
+    // Aegra rejects config.configurable together with context.
     context: {
       client_id: clientId,
+      ...(data.model ? { model: data.model } : {}),
       ...(data.system_prompt ? { system_prompt: data.system_prompt } : {}),
     },
     metadata: { icon: data.icon ?? DEFAULT_ICON_KEY },
@@ -60,7 +62,7 @@ interface AssistantFieldsProps {
   form: UseFormReturn<AssistantFormData>
   /** Editing: the agent type is fixed and shown as text. */
   assistant?: AssistantRead
-  /** When given, a model picker is shown (writes config.configurable.model). */
+  /** When given, a model picker is shown (writes context.model). */
   models?: ModelRead[]
   /** Hide the icon picker and description (compact wizard layout). */
   compact?: boolean
@@ -112,7 +114,7 @@ export function AssistantFields({ form, assistant, models, compact = false }: As
                     <span
                       className={cn(
                         "block text-sm font-medium",
-                        selected ? "text-[#2a9d8f]" : "text-foreground",
+                        "text-foreground",
                       )}
                     >
                       {g.label}

@@ -1,7 +1,8 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -51,6 +52,27 @@ async def _rate_limit_handler(_request: object, exc: RateLimitExceeded) -> JSONR
     return JSONResponse(
         status_code=429,
         content={"detail": f"Rate limit exceeded: {exc.detail}"},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_handler(
+    _request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    # FastAPI's default 422 echoes the submitted value ("input"), which would
+    # send an API key or password straight back. Keep only where and why.
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": [
+                {
+                    "type": e.get("type"),
+                    "loc": list(e.get("loc", ())),
+                    "msg": e.get("msg"),
+                }
+                for e in exc.errors()
+            ]
+        },
     )
 
 

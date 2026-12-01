@@ -17,8 +17,10 @@ export function SummaryStep({ assistant }: { assistant?: CreatedAssistant }) {
   const progress = useUpdateProgress()
 
   async function start() {
+    // SetupGate leaves /setup once the status is "done", following ?next=.
+    const next = assistant ? `/assistants/${assistant.id}/threads` : "/assistants"
+    navigate(`/setup?${new URLSearchParams({ next })}`, { replace: true })
     await progress.mutateAsync({ status: "done", step: "summary" })
-    navigate(assistant ? `/assistants/${assistant.id}/threads` : "/assistants")
   }
 
   return (

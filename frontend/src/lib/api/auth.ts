@@ -1,4 +1,5 @@
 import { apiClient, tryRefresh, API_URL } from "./client"
+import { throwOnError } from "./errors"
 import { useAuthStore } from "@/lib/store/auth"
 import type { UserRead, UserCreate } from "@/lib/types"
 
@@ -7,14 +8,7 @@ export async function login(email: string, password: string): Promise<void> {
     method: "POST",
     body: JSON.stringify({ email, password }),
   })
-  if (!res.ok) {
-    let detail = "Invalid credentials"
-    try {
-      const err = await res.json()
-      if (typeof err.detail === "string") detail = err.detail
-    } catch { /* non-JSON body, use fallback */ }
-    throw new Error(detail)
-  }
+  if (!res.ok) return throwOnError(res, "Invalid credentials")
   // The refresh token is now an HttpOnly cookie set by the server response;
   // we only see access_token in the body.
   const data = await res.json()
@@ -41,14 +35,7 @@ export async function apiRegister(data: UserCreate): Promise<UserRead> {
     method: "POST",
     body: JSON.stringify(data),
   })
-  if (!res.ok) {
-    let detail = "Failed to create account"
-    try {
-      const err = await res.json()
-      if (typeof err.detail === "string") detail = err.detail
-    } catch { /* non-JSON body, use fallback */ }
-    throw new Error(detail)
-  }
+  if (!res.ok) return throwOnError(res, "Failed to create account")
   return res.json()
 }
 
@@ -76,14 +63,7 @@ export async function changePassword(
       new_password: newPassword,
     }),
   })
-  if (!res.ok) {
-    let detail = "Failed to change password"
-    try {
-      const err = await res.json()
-      if (typeof err.detail === "string") detail = err.detail
-    } catch { /* non-JSON body, use fallback */ }
-    throw new Error(detail)
-  }
+  if (!res.ok) return throwOnError(res, "Failed to change password")
   // Server invalidated every refresh token; clear local state so the
   // in-memory access token cannot be used after the password rotation.
   useAuthStore.getState().clearAuth()

@@ -1,16 +1,6 @@
+import { throwOnError } from "./errors"
 import { apiClient } from "./client"
 import type { ThreadRead, ThreadCreate } from "@/lib/types"
-
-async function throwOnError(res: Response, fallback: string): Promise<never> {
-  let detail = fallback
-  try {
-    const err = await res.json()
-    if (typeof err.detail === "string") detail = err.detail
-  } catch {
-    // non-JSON body, use fallback
-  }
-  throw new Error(detail)
-}
 
 // POST /threads/search — Aegra scopes results to the authenticated user via identity.
 // We fetch all threads for the user and filter client-side, avoiding metadata filter

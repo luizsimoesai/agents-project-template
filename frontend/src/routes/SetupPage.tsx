@@ -1,5 +1,4 @@
 import { useState } from "react"
-import { useNavigate } from "react-router"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { AccountStep } from "@/components/setup/AccountStep"
@@ -13,7 +12,6 @@ import type { OnboardingStep } from "@/lib/types"
 import Loading from "@/routes/Loading"
 
 export default function SetupPage() {
-  const navigate = useNavigate()
   const { data: status, isError, refetch } = useSetupStatus()
   const progress = useUpdateProgress()
   // The step on screen when it differs from the saved one (Back). Saving a
@@ -45,9 +43,9 @@ export default function SetupPage() {
     setViewing(null)
   }
 
-  async function skip() {
-    await progress.mutateAsync({ status: "skipped", step })
-    navigate("/admin")
+  // SetupGate sees "skipped" and takes the admin to /admin (Resume setup).
+  function skip() {
+    progress.mutate({ status: "skipped", step })
   }
 
   function body() {

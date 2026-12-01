@@ -10,8 +10,14 @@ import { useSetupStatus } from "@/lib/hooks/useSetup"
  * partial information. Without a status — the request failed or is late —
  * the routes behave as before; a late answer re-renders and re-evaluates.
  */
+/** Where to go after finishing setup: a same-site path from ?next=, else /assistants. */
+function nextPath(search: string): string {
+  const next = new URLSearchParams(search).get("next")
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/assistants"
+}
+
 export function SetupGate({ children }: { children: React.ReactNode }) {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const user = useAuthStore((s) => s.user)
   const { data: status } = useSetupStatus()
 
@@ -23,11 +29,13 @@ export function SetupGate({ children }: { children: React.ReactNode }) {
     return onSetup ? <>{children}</> : <Navigate to="/setup" replace />
   }
 
-  // 3. /setup once an account exists.
+  // 3. /setup once an account exists. The gate is the only thing that leaves
+  // /setup, so a status change and a page's own navigation never race.
   if (onSetup) {
     if (!user) return <Navigate to="/login" replace />
-    const open = status.onboarding_status === "pending" || status.onboarding_status === "in_progress"
-    if (!user.is_admin || !open) return <Navigate to="/assistants" replace />
+    if (!user.is_admin) return <Navigate to="/assistants" replace />
+    if (status.onboarding_status === "skipped") return <Navigate to="/admin" replace />
+    if (status.onboarding_status === "done") return <Navigate to={nextPath(search)} replace />
     return <>{children}</>
   }
 

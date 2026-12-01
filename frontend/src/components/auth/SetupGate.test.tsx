@@ -83,8 +83,23 @@ describe("SetupGate", () => {
     expect(router.state.location.pathname).toBe("/setup")
   })
 
+  it("sends an admin who skipped setup to Admin, where Resume setup lives", async () => {
+    stub(async () => json(status({ onboarding_status: "skipped" })), admin)
+    const { router } = renderAt("/setup")
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin"))
+  })
+
   it.each([
-    ["an admin who skipped setup", status({ onboarding_status: "skipped" }), admin],
+    ["/setup?next=/assistants/a1/threads", "/assistants/a1/threads"],
+    ["/setup?next=//evil.example", "/assistants"],
+    ["/setup?next=https://evil.example", "/assistants"],
+  ])("a finished setup on %s goes to %s", async (url, target) => {
+    stub(async () => json(status({})), admin)
+    const { router } = renderAt(url)
+    await waitFor(() => expect(router.state.location.pathname).toBe(target))
+  })
+
+  it.each([
     ["an admin who finished setup", status({}), admin],
     ["a regular user", status({ onboarding_status: "in_progress" }), regular],
   ] as const)("sends %s away from /setup", async (_label, s, who) => {

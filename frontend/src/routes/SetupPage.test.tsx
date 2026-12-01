@@ -3,8 +3,14 @@ import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import SetupPage from "./SetupPage"
 import { json, renderSetup, setupStatus } from "@/components/setup/test-utils"
+import { useAuthStore } from "@/lib/store/auth"
 
-afterEach(() => vi.unstubAllGlobals())
+const ADMIN = { id: "1", name: "Ada", email: "ada@example.com", is_admin: true, is_active: true, created_at: "" }
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  useAuthStore.setState({ accessToken: null, user: null })
+})
 
 function current() {
   return document.querySelector('[aria-current="step"]')?.textContent
@@ -43,7 +49,10 @@ describe("SetupPage", () => {
       ),
     )
     vi.stubGlobal("fetch", fetchMock)
-    const { router } = renderSetup(<SetupPage />, setupStatus({ onboarding_step: "models" }))
+    useAuthStore.setState({ accessToken: "tok", user: ADMIN })
+    const { router } = renderSetup(<SetupPage />, setupStatus({ onboarding_step: "models" }), {
+      gate: true,
+    })
     await userEvent.click(screen.getByRole("button", { name: "Skip setup" }))
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin"))
     const call = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(([u]) =>

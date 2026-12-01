@@ -1,17 +1,7 @@
+import { throwOnError } from "./errors"
 import { apiClient } from "./client"
 import { fetchThreadsByAssistant, deleteThread } from "./threads"
 import type { AssistantRead, AssistantCreate, AssistantUpdate } from "@/lib/types"
-
-async function throwOnError(res: Response, fallback: string): Promise<never> {
-  let detail = fallback
-  try {
-    const err = await res.json()
-    if (typeof err.detail === "string") detail = err.detail
-  } catch {
-    // non-JSON body, use fallback
-  }
-  throw new Error(detail)
-}
 
 export async function fetchAssistants(): Promise<AssistantRead[]> {
   const res = await apiClient("/assistants")

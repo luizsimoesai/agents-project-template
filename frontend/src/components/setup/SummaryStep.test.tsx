@@ -53,14 +53,20 @@ describe("SummaryStep", () => {
   })
 
   it("marks setup done and opens the new assistant's chat", async () => {
-    const { router } = renderSetup(<SummaryStep assistant={{ id: "asst-1", name: "Helper" }} />)
+    const { router } = renderSetup(
+      <SummaryStep assistant={{ id: "asst-1", name: "Helper" }} />,
+      setupStatus({ onboarding_step: "summary" }),
+      { gate: true },
+    )
     await userEvent.click(screen.getByRole("button", { name: "Start chatting" }))
     await waitFor(() => expect(router.state.location.pathname).toBe("/assistants/asst-1/threads"))
     expect(progress).toEqual([{ status: "done", step: "summary" }])
   })
 
   it("says when there is no assistant and goes to /assistants", async () => {
-    const { router } = renderSetup(<SummaryStep />)
+    const { router } = renderSetup(<SummaryStep />, setupStatus({ onboarding_step: "summary" }), {
+      gate: true,
+    })
     expect(screen.getByText("No assistant yet")).toBeInTheDocument()
     await userEvent.click(screen.getByRole("button", { name: "Start chatting" }))
     await waitFor(() => expect(router.state.location.pathname).toBe("/assistants"))

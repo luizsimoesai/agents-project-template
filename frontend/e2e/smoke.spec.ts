@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test"
+import { resetDatabase } from "./support/db"
+
+test.beforeAll(() => resetDatabase())
 
 test("a fresh install sends / to /setup", async ({ page }) => {
   await page.goto("/")

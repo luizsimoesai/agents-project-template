@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render } from "@testing-library/react"
-import { createMemoryRouter, RouterProvider } from "react-router"
+import { createMemoryRouter, Outlet, RouterProvider } from "react-router"
+import { SetupGate } from "@/components/auth/SetupGate"
 import { SETUP_STATUS_KEY } from "@/lib/hooks/useSetup"
 import type { SetupStatus } from "@/lib/types"
 
@@ -18,17 +19,27 @@ export function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status })
 }
 
-/** Render `ui` at /setup with a pre-seeded status and an /admin stub route. */
-export function renderSetup(ui: React.ReactElement, status?: SetupStatus) {
+/**
+ * Render `ui` at /setup with a pre-seeded status and stub destination routes.
+ * `gate: true` wraps everything in SetupGate, which owns leaving /setup.
+ */
+export function renderSetup(
+  ui: React.ReactElement,
+  status?: SetupStatus,
+  { gate = false }: { gate?: boolean } = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   if (status) client.setQueryData(SETUP_STATUS_KEY, status)
+  const children = [
+    { path: "/setup", element: ui },
+    { path: "/admin", element: <p>admin page</p> },
+    { path: "/assistants", element: <p>assistants page</p> },
+    { path: "/assistants/:id/threads", element: <p>chat page</p> },
+  ]
   const router = createMemoryRouter(
-    [
-      { path: "/setup", element: ui },
-      { path: "/admin", element: <p>admin page</p> },
-      { path: "/assistants", element: <p>assistants page</p> },
-      { path: "/assistants/:id/threads", element: <p>chat page</p> },
-    ],
+    gate
+      ? [{ element: <SetupGate><Outlet /></SetupGate>, children }]
+      : children,
     { initialEntries: ["/setup"] },
   )
   render(

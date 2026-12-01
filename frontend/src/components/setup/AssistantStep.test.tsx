@@ -46,7 +46,9 @@ describe("AssistantStep", () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledWith({ id: "asst-1", name: "Helper" }))
     const body = posted[0]!
     expect(body.graph_id).toBe("basic_agent")
-    expect(body.config).toEqual({ configurable: { model: "openai:gpt-4o-mini" } })
+    // Aegra rejects configurable + context together; the model lives in context.
+    expect(body.config).toBeUndefined()
+    expect((body.context as Record<string, unknown>).model).toBe("openai:gpt-4o-mini")
   })
 
   it("can be skipped", async () => {
