@@ -20,6 +20,7 @@ make lint         # ruff check, ruff format --check, mypy, tsc -b
 make format       # ruff format + ruff check --fix
 make test         # pytest --cov + vitest run
 make e2e          # Playwright in an isolated stack (Postgres :55432, API :2126, web :3100, fake LLM)
+make screenshots  # README screenshots via e2e/screenshots.spec.ts (same isolated stack + local Ollama; skipped by make e2e)
 make migrate      # this project's alembic chain (Aegra runs its own on server start)
 make migration name="add foo"   # refuses when alembic has more than one head
 make reset-db     # deletes ALL local data incl. Aegra tables; asks for "yes" (FORCE=1 skips); refuses in PRODUCTION
