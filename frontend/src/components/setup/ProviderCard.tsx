@@ -137,14 +137,14 @@ export function ProviderCard({ provider, ollamaModel = "", onOllamaModelChange }
           )}
         </>
       )}
-      {isOllama && (
+      {isOllama && onOllamaModelChange && (
         <TextField
           id="ollama-model"
           label="Model name"
           placeholder="llama3.2"
           hint="Offered in the next step."
           value={ollamaModel}
-          onChange={(e) => onOllamaModelChange?.(e.target.value)}
+          onChange={(e) => onOllamaModelChange(e.target.value)}
         />
       )}
 
