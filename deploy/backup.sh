@@ -4,6 +4,8 @@
 #   backup.sh health  healthy if a dump is under 26 h old, or the service
 #                     started under 26 h ago and has not produced one yet
 set -euo pipefail
+# Dumps hold password hashes, encrypted keys and every conversation.
+umask 077
 
 KEEP="${BACKUP_KEEP:-14}"
 STARTED=/tmp/backup-started

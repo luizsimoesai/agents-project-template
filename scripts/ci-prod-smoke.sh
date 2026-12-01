@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Smoke test of the production stack, shared by CI (prod-image job) and
 # local runs. Uses $PROD_ENV (default .env.prod), creating it with
-# DOMAIN=localhost if missing. Leaves the stack running; `make prod-down`
+# DOMAIN=localhost if missing. It creates an admin with a published password,
+# so it refuses any DOMAIN other than localhost. Leaves the stack running; `make prod-down`
 # (add -v to the compose command to drop data) stops it.
 set -euo pipefail
 
@@ -23,6 +24,11 @@ if [ ! -f "$PROD_ENV" ]; then
   sed -i.bak 's/^DOMAIN=.*/DOMAIN=localhost/' "$PROD_ENV" && rm -f "$PROD_ENV.bak"
 fi
 scripts/prod-env.sh
+if ! grep -qE '^[[:space:]]*DOMAIN=localhost[[:space:]]*$' "$PROD_ENV"; then
+  echo "This smoke test only runs against DOMAIN=localhost: it creates an admin" >&2
+  echo "with a known password. Use a scratch file: PROD_ENV=/tmp/smoke.env $0" >&2
+  exit 1
+fi
 
 step "Build and start (waits for every healthcheck)"
 "${COMPOSE[@]}" up -d --build --wait

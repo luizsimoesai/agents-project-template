@@ -39,6 +39,9 @@ services:
       - POSTGRES_DB=${POSTGRES_DB:-backend}
       - PUBLIC_URL=${PUBLIC_URL:-https://${DOMAIN:?DOMAIN is required in .env.prod}}
       - PORT=2026
+      # Trust Caddy's X-Forwarded-For so rate limits see each client's IP.
+      # Safe: the API is reachable only on the internal network.
+      - FORWARDED_ALLOW_IPS=*
     expose: ["2026"]
     depends_on:
       postgres:

@@ -136,3 +136,41 @@ def test_web_healthcheck_uses_ipv4_loopback() -> None:
     # In the Caddy image "localhost" resolves to ::1; the admin API is IPv4-only.
     test = " ".join(_compose()["services"]["web"]["healthcheck"]["test"])
     assert "http://127.0.0.1:2019/config/" in test
+
+
+def test_backend_trusts_caddys_forwarded_for() -> None:
+    # Rate limits key on the client IP. Behind Caddy every request comes from
+    # Caddy's address unless uvicorn trusts X-Forwarded-For; the backend is
+    # only reachable on the internal network, so trusting it is safe.
+    env = _compose()["services"]["backend"]["environment"]
+    assert "FORWARDED_ALLOW_IPS=*" in env
+    assert "ports" not in _compose()["services"]["backend"]
+
+
+def test_ci_check_job_runs_the_database_tests() -> None:
+    # The first-admin race test is skipped without TEST_DATABASE_URL.
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    check = ci.split("  fresh-clone:")[0]
+    assert "TEST_DATABASE_URL=" in check
+
+
+def test_backups_are_private_to_their_owner() -> None:
+    script = (ROOT / "deploy" / "backup.sh").read_text()
+    assert "umask 077" in script
+
+
+def test_smoke_script_refuses_a_real_domain(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env.prod"
+    env_file.write_text(
+        "DOMAIN=agents.example.com\nJWT_SECRET_KEY=x\n"
+        "POSTGRES_PASSWORD=y\nSECRETS_ENCRYPTION_KEY=z\n"
+    )
+    result = subprocess.run(
+        [str(ROOT / "scripts" / "ci-prod-smoke.sh")],
+        env={**os.environ, "PROD_ENV": str(env_file), "PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "only runs against DOMAIN=localhost" in result.stderr
