@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { routes } from "@/router"
 import { useAuthStore } from "@/lib/store/auth"
@@ -140,5 +141,28 @@ describe("SetupGate", () => {
     const { router } = renderAt("/assistants")
     await screen.findByText("Welcome back")
     expect(router.state.location.pathname).toBe("/login")
+  })
+
+  it("sends an admin mid-setup who signs in through /login to the wizard", async () => {
+    // The login form stores the user (the gate redirects to /setup) and then
+    // navigates to /assistants itself; the gate must win (spec §9.5: admin
+    // created with make prod-create-admin, then signs in).
+    stub(async () => json(status({ onboarding_status: "in_progress", onboarding_step: "providers" })), "guest")
+    const fetchMock = vi.mocked(fetch)
+    const base = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input, init) =>
+      String(input).endsWith("/auth/login")
+        ? json({ access_token: "tok", expires_in: 3600 })
+        : String(input).endsWith("/auth/me")
+          ? json(admin)
+          : base(input, init),
+    )
+    const { router } = renderAt("/login")
+    await userEvent.type(await screen.findByLabelText("Email"), admin.email)
+    await userEvent.type(screen.getByLabelText("Password", { exact: true } as never), "correct-horse-battery")
+    await userEvent.click(screen.getByRole("button", { name: /sign in/i }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/setup"))
+    expect(await screen.findByRole("heading", { name: "Connect a model provider" })).toBeInTheDocument()
   })
 })
