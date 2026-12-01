@@ -13,8 +13,14 @@ BACKEND_ENV ?= backend/.env
 API_URL ?= http://localhost:2026
 WEB_URL ?= http://localhost:3000
 
+# Production stack (compose.prod.yml). PROD_ENV is overridable for a trial run.
+PROD_ENV ?= .env.prod
+export PROD_ENV
+PROD := docker compose -f compose.prod.yml --env-file $(PROD_ENV)
+
 .PHONY: help setup dev dev-back dev-front dev-open db-up db-down migrate migration \
-	test lint format check e2e build reset-db create-admin clean
+	test lint format check e2e build reset-db create-admin clean \
+	prod-up prod-down prod-logs prod-create-admin
 
 help: ## Show this list of commands
 	@printf "Usage: make \033[36m<target>\033[0m\n\n"
@@ -133,6 +139,26 @@ create-admin: export ADMIN_PASSWORD := $(or $(password),$(ADMIN_PASSWORD))
 create-admin: export ADMIN_NAME := $(or $(name),$(ADMIN_NAME))
 create-admin: ## Create the first admin without a browser: make create-admin email=… password=…
 	@$(BACK) uv run python -m src.cli.create_admin
+
+# ---------------------------------------------------------------------------
+# Production (Docker + Caddy with automatic HTTPS)
+# ---------------------------------------------------------------------------
+
+prod-up: ## Production: build and start (first run creates .env.prod and stops)
+	@scripts/require.sh docker python3
+	@scripts/prod-env.sh && $(PROD) up -d --build
+
+prod-down: ## Production: stop the stack (data and backups are kept)
+	@$(PROD) down
+
+prod-logs: ## Production: follow the logs
+	@$(PROD) logs -f --tail=200
+
+prod-create-admin: export ADMIN_EMAIL := $(or $(email),$(ADMIN_EMAIL))
+prod-create-admin: export ADMIN_PASSWORD := $(or $(password),$(ADMIN_PASSWORD))
+prod-create-admin: export ADMIN_NAME := $(or $(name),$(ADMIN_NAME))
+prod-create-admin: ## Production: create the first admin: make prod-create-admin email=… password=…
+	@$(PROD) run --rm -e ADMIN_EMAIL -e ADMIN_PASSWORD -e ADMIN_NAME backend create-admin
 
 clean: ## Remove caches and build artifacts
 	@rm -rf backend/htmlcov backend/.coverage backend/.pytest_cache backend/.ruff_cache \

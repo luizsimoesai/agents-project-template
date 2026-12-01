@@ -27,6 +27,10 @@ TARGETS = [
     "build",
     "reset-db",
     "create-admin",
+    "prod-up",
+    "prod-down",
+    "prod-logs",
+    "prod-create-admin",
     "clean",
 ]
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
