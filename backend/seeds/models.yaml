@@ -1,12 +1,13 @@
-# Curated LLM catalogue used by `task bootstrap`.
+# Curated LLM catalogue offered by the setup wizard (Models step).
 #
-# Wizard inserts only entries whose `provider` matches a configured API key.
-# Ollama is NOT listed here — it is opt-in via the wizard's Ollama step
-# (free-text model name) and seeded separately.
+# The wizard offers only entries whose `provider` has a credential. Every
+# provider that takes an API key needs at least one entry here (tested).
+# Ollama is NOT listed: the wizard lists the models installed on the
+# connected Ollama server.
 #
 # `is_default: true` is allowed on AT MOST ONE entry (validated at load time).
 # If the default-marked entry's provider is not configured, the wizard
-# promotes the first surviving entry to default and prints a warning.
+# preselects the first remaining entry as the default.
 
 models:
   - display_name: "Claude Sonnet 4.6"
@@ -29,3 +30,13 @@ models:
     model_id: "openai:gpt-4o-mini"
     provider: "openai"
     description: "Affordable, fast OpenAI option"
+
+  - display_name: "Claude Sonnet 4.6 (OpenRouter)"
+    model_id: "openrouter:anthropic/claude-sonnet-4.6"
+    provider: "openrouter"
+    description: "Claude Sonnet through OpenRouter"
+
+  - display_name: "GPT-4o mini (OpenRouter)"
+    model_id: "openrouter:openai/gpt-4o-mini"
+    provider: "openrouter"
+    description: "Affordable GPT-4o mini through OpenRouter"

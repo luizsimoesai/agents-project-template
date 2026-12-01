@@ -3,7 +3,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, field_validator
 
-_MIN_PASSWORD_LEN = 8
+from src.schemas.password import validate_password
+from src.schemas.provider import PasswordConfirmed
 
 
 class UserCreate(BaseModel):
@@ -13,10 +14,8 @@ class UserCreate(BaseModel):
 
     @field_validator("password")
     @classmethod
-    def password_min_length(cls, v: str) -> str:
-        if len(v) < _MIN_PASSWORD_LEN:
-            raise ValueError("password must be at least 8 characters")
-        return v
+    def password_policy(cls, v: str) -> str:
+        return validate_password(v)
 
 
 class UserRead(BaseModel):
@@ -33,3 +32,9 @@ class UserRead(BaseModel):
 class UserUpdate(BaseModel):
     name: str | None = None
     email: EmailStr | None = None
+
+
+class RoleUpdate(PasswordConfirmed):
+    """Promote or demote a user; requires the caller's current password."""
+
+    is_admin: bool

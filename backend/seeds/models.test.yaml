@@ -1,0 +1,7 @@
+# E2E catalogue, used instead of models.yaml when ENV_MODE=TEST.
+models:
+  - display_name: "Fake Echo"
+    model_id: "fake:echo"
+    provider: "fake"
+    description: "Deterministic test model (FAKE_LLM_ENABLED)"
+    is_default: true

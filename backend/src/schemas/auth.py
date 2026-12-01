@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, field_validator
 
-_MIN_PASSWORD_LEN = 8
+from src.schemas.password import validate_password
 
 
 class LoginRequest(BaseModel):
@@ -12,10 +12,8 @@ class LoginRequest(BaseModel):
 
     @field_validator("password")
     @classmethod
-    def password_min_length(cls, v: str) -> str:
-        if len(v) < _MIN_PASSWORD_LEN:
-            raise ValueError("password must be at least 8 characters")
-        return v
+    def password_policy(cls, v: str) -> str:
+        return validate_password(v)
 
 
 class TokenPair(BaseModel):
@@ -53,7 +51,7 @@ class TokenPayload(BaseModel):
 class PasswordChangeRequest(BaseModel):
     """Body schema for POST /api/v1/auth/change-password.
 
-    The new_password rule mirrors UserCreate (signup): at least 8 chars.
+    The new_password rule is the shared policy in src.schemas.password.
     current_password has no length rule — it must just match what is in
     the database, which the service enforces by bcrypt-verifying it.
     """
@@ -63,7 +61,5 @@ class PasswordChangeRequest(BaseModel):
 
     @field_validator("new_password")
     @classmethod
-    def password_min_length(cls, v: str) -> str:
-        if len(v) < _MIN_PASSWORD_LEN:
-            raise ValueError("password must be at least 8 characters")
-        return v
+    def password_policy(cls, v: str) -> str:
+        return validate_password(v)

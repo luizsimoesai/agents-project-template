@@ -13,6 +13,7 @@ import PickerLayout from "@/routes/PickerLayout"
 import ProfilePage from "@/routes/ProfilePage"
 import RootLayout from "@/routes/RootLayout"
 import RouteError from "@/routes/RouteError"
+import SetupPage from "@/routes/SetupPage"
 import SignupPage from "@/routes/SignupPage"
 import ThreadsListPage from "@/routes/ThreadsListPage"
 
@@ -24,6 +25,8 @@ export const routes: RouteObject[] = [
       {
         errorElement: <RouteError />,
         children: [
+          // Outside RequireAuth/RequireGuest: SetupGate decides who sees it.
+          { path: "setup", element: <SetupPage /> },
           {
             element: <RequireGuest />,
             children: [

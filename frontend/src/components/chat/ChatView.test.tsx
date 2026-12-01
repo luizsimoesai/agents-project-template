@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createElement } from "react"
@@ -15,13 +15,17 @@ vi.mock("sonner", () => ({
   toast: { error: toastErrorMock },
 }))
 
+const streamOptions: { onError?: (err: unknown) => void } = {}
 vi.mock("@langchain/langgraph-sdk/react", () => ({
-  useStream: () => ({
+  useStream: (opts: { onError?: (err: unknown) => void }) => {
+    streamOptions.onError = opts.onError
+    return {
     messages: [],
     submit: submitMock,
     isLoading: false,
     stop: () => {},
-  }),
+    }
+  },
 }))
 
 const updateMetadataMock = vi.fn().mockResolvedValue({})
@@ -65,8 +69,10 @@ vi.mock("@/lib/hooks/useModels", () => ({
 }))
 
 vi.mock("@/lib/store/auth", () => ({
-  useAuthStore: ((selector: (s: { accessToken: string }) => unknown) =>
-    selector({ accessToken: "token" })) as unknown as typeof import("@/lib/store/auth").useAuthStore,
+  useAuthStore: Object.assign(
+    (selector: (s: { accessToken: string }) => unknown) => selector({ accessToken: "token" }),
+    { getState: () => ({ accessToken: "token" }) },
+  ) as unknown as typeof import("@/lib/store/auth").useAuthStore,
 }))
 
 // ---- Helpers ---------------------------------------------------------------
@@ -147,5 +153,25 @@ describe("ChatView model switching", () => {
     await waitFor(() =>
       expect(screen.getByRole("combobox")).toHaveTextContent("anthropic:claude-sonnet-4-6")
     )
+  })
+})
+
+describe("ChatView run errors", () => {
+  it("shows a readable, persistent error and clears it on the next message", async () => {
+    wrap(<ChatView threadId="t1" assistant={assistant} />)
+    await waitFor(() => expect(streamOptions.onError).toBeDefined())
+
+    const err = new Error("MissingCredentialError: execution failed")
+    err.name = "MissingCredentialError"
+    act(() => streamOptions.onError!(err))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /No API key is configured .* Admin → Providers/,
+    )
+
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    await user.type(screen.getByPlaceholderText(/Message/i), "again")
+    await user.keyboard("{Enter}")
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 })

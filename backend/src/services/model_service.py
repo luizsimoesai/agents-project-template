@@ -6,13 +6,29 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.settings import Settings
+from src.core.settings import settings as default_settings
+from src.core.url_guard import UnsafeURLError, guard_model_url
 from src.models.llm_model import LLMModel
 from src.schemas.llm_model import ModelCreate, ModelRead, ModelUpdate
+from src.schemas.setup import CatalogEntryIn
+
+
+def _guard(url: str | None, settings: Settings) -> None:
+    try:
+        guard_model_url(url, settings)
+    except UnsafeURLError as err:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(err)
+        ) from err
 
 
 class ModelService:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(
+        self, session: AsyncSession, *, settings: Settings = default_settings
+    ) -> None:
         self.session = session
+        self._settings = settings
 
     async def _fetch_model(self, model_id: uuid.UUID) -> LLMModel:
         result = await self.session.execute(
@@ -39,9 +55,7 @@ class ModelService:
         """
         await self.session.execute(update(LLMModel).values(is_default=False))
         await self.session.execute(
-            update(LLMModel)
-            .where(LLMModel.id == model_id)
-            .values(is_default=True)
+            update(LLMModel).where(LLMModel.id == model_id).values(is_default=True)
         )
         await self.session.commit()
         read = await self.get_model(model_id)
@@ -50,6 +64,7 @@ class ModelService:
         return read.model_copy(update={"is_default": True})
 
     async def create_model(self, data: ModelCreate) -> ModelRead:
+        _guard(data.base_url, self._settings)
         m = LLMModel(  # type: ignore[call-arg]
             display_name=data.display_name,
             model_id=data.model_id,
@@ -87,6 +102,7 @@ class ModelService:
         return [ModelRead.model_validate(m) for m in result.scalars().all()]
 
     async def update_model(self, model_id: uuid.UUID, data: ModelUpdate) -> ModelRead:
+        _guard(data.base_url, self._settings)
         m = await self._fetch_model(model_id)
         # exclude_unset → unsent fields keep their current value; nullable
         # fields can be cleared by passing an explicit ``null``.
@@ -98,6 +114,44 @@ class ModelService:
         if data.is_default is True:
             return await self._set_default(model_id)
         return ModelRead.model_validate(m)
+
+    async def apply_models(
+        self, entries: list[CatalogEntryIn], default_model_id: str
+    ) -> list[ModelRead]:
+        """Setup wizard: add the picked models and make one the default.
+
+        Idempotent — model_ids already in the table are left as they are, so
+        going back to this step and saving again changes only the default.
+        """
+        if default_model_id not in {e.model_id for e in entries}:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="The default model must be one of the selected models",
+            )
+        ids = [e.model_id for e in entries]
+        result = await self.session.execute(
+            select(LLMModel).where(LLMModel.model_id.in_(ids))
+        )
+        by_id = {m.model_id: m for m in result.scalars().all()}
+        for entry in entries:
+            if entry.model_id in by_id:
+                continue
+            row = LLMModel(  # type: ignore[call-arg]
+                display_name=entry.display_name,
+                model_id=entry.model_id,
+                provider=entry.provider,
+                description=entry.description,
+                base_url=None,
+                is_active=True,
+                is_default=False,
+            )
+            self.session.add(row)
+            by_id[entry.model_id] = row
+        await self.session.commit()
+        chosen = by_id[default_model_id]
+        await self.session.refresh(chosen)
+        await self._set_default(chosen.id)
+        return await self.list_all_models()
 
     async def delete_model(self, model_id: uuid.UUID) -> None:
         m = await self._fetch_model(model_id)

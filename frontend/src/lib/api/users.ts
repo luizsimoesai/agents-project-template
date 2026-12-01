@@ -1,16 +1,6 @@
+import { throwOnError } from "./errors"
 import { apiClient } from "./client"
 import type { UserRead, UserUpdate } from "@/lib/types"
-
-async function throwOnError(res: Response, fallback: string): Promise<never> {
-  let detail = fallback
-  try {
-    const err = await res.json()
-    if (typeof err.detail === "string") detail = err.detail
-  } catch {
-    // non-JSON body, use fallback
-  }
-  throw new Error(detail)
-}
 
 export async function fetchCurrentUser(): Promise<UserRead> {
   const res = await apiClient("/api/v1/auth/me")
@@ -48,4 +38,17 @@ export async function deactivateUser(id: string): Promise<UserRead> {
 export async function deleteUser(id: string): Promise<void> {
   const res = await apiClient(`/api/v1/users/${id}`, { method: "DELETE" })
   if (!res.ok) return throwOnError(res, "Failed to delete user")
+}
+
+export async function setUserRole(
+  id: string,
+  isAdmin: boolean,
+  currentPassword: string,
+): Promise<UserRead> {
+  const res = await apiClient(`/api/v1/users/${id}/role`, {
+    method: "PATCH",
+    body: JSON.stringify({ is_admin: isAdmin, current_password: currentPassword }),
+  })
+  if (!res.ok) return throwOnError(res, "Failed to change the role")
+  return res.json()
 }

@@ -1,6 +1,23 @@
 import { useAuthStore } from "@/lib/store/auth"
 
-export const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:2026"
+/**
+ * An absolute URL stays as is; "" or a path ("/langgraph") is resolved against
+ * the page's origin, for deployments that serve the API behind the same host.
+ * A trailing "/" is dropped so callers can append "/path".
+ */
+export function resolveBase(url: string): string {
+  const absolute = /^https?:\/\//i.test(url) ? url : `${window.location.origin}${url}`
+  return absolute.replace(/\/+$/, "")
+}
+
+/** Custom REST routes (/api/v1/*). */
+export const API_URL = resolveBase(import.meta.env.VITE_API_URL ?? "http://localhost:2026")
+/** Aegra's LangGraph API (/threads, /runs, /assistants). Same server by default. */
+export const LANGGRAPH_URL = import.meta.env.VITE_LANGGRAPH_URL
+  ? resolveBase(import.meta.env.VITE_LANGGRAPH_URL)
+  : API_URL
+
+export type ApiBase = "api" | "langgraph"
 
 let refreshPromise: Promise<boolean> | null = null
 
@@ -50,8 +67,9 @@ export async function tryRefresh(): Promise<boolean> {
 
 export async function apiClient(
   path: string,
-  options: RequestInit = {}
+  { base = "api", ...options }: RequestInit & { base?: ApiBase } = {}
 ): Promise<Response> {
+  const url = `${base === "langgraph" ? LANGGRAPH_URL : API_URL}${path}`
   const tokenAtStart = useAuthStore.getState().accessToken
 
   const headers: Record<string, string> = {
@@ -65,7 +83,7 @@ export async function apiClient(
 
   // credentials:"include" is required for cross-origin requests so the
   // browser sends the HttpOnly refresh cookie to /auth/refresh and /auth/logout.
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await fetch(url, {
     ...options,
     headers,
     credentials: "include",
@@ -79,7 +97,7 @@ export async function apiClient(
   const currentToken = useAuthStore.getState().accessToken
   if (currentToken && currentToken !== tokenAtStart) {
     headers["Authorization"] = `Bearer ${currentToken}`
-    return fetch(`${API_URL}${path}`, {
+    return fetch(url, {
       ...options,
       headers,
       credentials: "include",
@@ -90,7 +108,7 @@ export async function apiClient(
   if (refreshed) {
     const { accessToken: newToken } = useAuthStore.getState()
     if (newToken) headers["Authorization"] = `Bearer ${newToken}`
-    return fetch(`${API_URL}${path}`, {
+    return fetch(url, {
       ...options,
       headers,
       credentials: "include",

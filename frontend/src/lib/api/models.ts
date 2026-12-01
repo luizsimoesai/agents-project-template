@@ -1,16 +1,6 @@
 import { apiClient } from "./client"
+import { throwOnError } from "./errors"
 import type { ModelCreate, ModelRead, ModelUpdate } from "@/lib/types"
-
-async function throwOnError(res: Response, fallback: string): Promise<never> {
-  let detail = fallback
-  try {
-    const err = await res.json()
-    if (typeof err.detail === "string") detail = err.detail
-  } catch {
-    // non-JSON body, use fallback
-  }
-  throw new Error(detail)
-}
 
 export async function fetchModels(): Promise<ModelRead[]> {
   const res = await apiClient("/api/v1/models")

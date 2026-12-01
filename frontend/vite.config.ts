@@ -27,6 +27,8 @@ export default defineConfig({
       },
     },
     setupFiles: ["./vitest.setup.ts"],
+    // Playwright specs run with `make e2e`, not vitest.
+    exclude: ["node_modules/**", "dist/**", "e2e/**"],
     globals: true,
   },
 })

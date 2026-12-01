@@ -1,0 +1,18 @@
+# Build context for deploy/web.Dockerfile is the repository root.
+# Secrets never enter it: Vite would inline VITE_* values from frontend/.env.local.
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.prod.example
+.env.prod
+backups
+.e2e
+.git
+.superpowers
+.claude
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+frontend/test-results
+frontend/playwright-report

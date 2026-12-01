@@ -1,6 +1,7 @@
 import { StrictMode } from "react"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { act, render, screen, waitFor } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { AuthProvider } from "./AuthProvider"
 import { useAuthStore } from "@/lib/store/auth"
 
@@ -17,12 +18,36 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status })
 }
 
+const DONE = {
+  needs_admin: false,
+  onboarding_status: "done",
+  onboarding_step: "summary",
+  has_models: true,
+}
+
+/** Stub fetch; /setup/status answers at once unless the stub handles it. */
+function stubFetch(
+  impl: (input: RequestInfo | URL) => Promise<Response>,
+  { handlesStatus = false } = {},
+) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) =>
+      !handlesStatus && String(input).endsWith("/setup/status")
+        ? Promise.resolve(json(DONE))
+        : impl(input),
+    ),
+  )
+}
+
 function renderProvider() {
   return render(
     <StrictMode>
-      <AuthProvider>
-        <p>app</p>
-      </AuthProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <p>app</p>
+        </AuthProvider>
+      </QueryClientProvider>
     </StrictMode>,
   )
 }
@@ -43,7 +68,7 @@ describe("AuthProvider", () => {
         ? json({ access_token: "restored", expires_in: 3600 })
         : json(user),
     )
-    vi.stubGlobal("fetch", fetchMock)
+    stubFetch(fetchMock)
 
     renderProvider()
 
@@ -57,8 +82,7 @@ describe("AuthProvider", () => {
 
   it("holds the app back until the refresh settles", async () => {
     let settle: (response: Response) => void = () => {}
-    vi.stubGlobal(
-      "fetch",
+    stubFetch(
       vi.fn(() => new Promise<Response>((resolve) => { settle = resolve })),
     )
 
@@ -67,6 +91,24 @@ describe("AuthProvider", () => {
 
     // Settling also releases the module-level single-flight in client.ts.
     settle(json({ detail: "nope" }, 401))
+    await screen.findByText("app")
+  })
+
+  it("holds the app back until the setup status settles too", async () => {
+    let settleStatus: (response: Response) => void = () => {}
+    stubFetch(
+      (input) =>
+        String(input).endsWith("/setup/status")
+          ? new Promise<Response>((resolve) => { settleStatus = resolve })
+          : Promise.resolve(json({ detail: "nope" }, 401)),
+      { handlesStatus: true },
+    )
+
+    renderProvider()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByText("app")).not.toBeInTheDocument()
+
+    settleStatus(json(DONE))
     await screen.findByText("app")
   })
 
@@ -112,7 +154,7 @@ describe("AuthProvider", () => {
 
   it("skips the refresh when a token is already in memory", async () => {
     const fetchMock = vi.fn()
-    vi.stubGlobal("fetch", fetchMock)
+    stubFetch(fetchMock)
     useAuthStore.setState({ accessToken: "live", user })
 
     renderProvider()
@@ -126,7 +168,7 @@ describe("AuthProvider", () => {
     ["rate limiting", async () => json({ detail: "slow down" }, 429)],
     ["a network failure", async () => { throw new TypeError("Failed to fetch") }],
   ])("stops loading after %s", async (_label, respond) => {
-    vi.stubGlobal("fetch", vi.fn(respond))
+    stubFetch(vi.fn(respond))
 
     renderProvider()
 

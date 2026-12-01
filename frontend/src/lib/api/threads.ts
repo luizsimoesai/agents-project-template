@@ -1,22 +1,13 @@
+import { throwOnError } from "./errors"
 import { apiClient } from "./client"
 import type { ThreadRead, ThreadCreate } from "@/lib/types"
-
-async function throwOnError(res: Response, fallback: string): Promise<never> {
-  let detail = fallback
-  try {
-    const err = await res.json()
-    if (typeof err.detail === "string") detail = err.detail
-  } catch {
-    // non-JSON body, use fallback
-  }
-  throw new Error(detail)
-}
 
 // POST /threads/search — Aegra scopes results to the authenticated user via identity.
 // We fetch all threads for the user and filter client-side, avoiding metadata filter
 // format differences between thread creation paths (native vs legacy).
 export async function fetchThreads(): Promise<ThreadRead[]> {
   const res = await apiClient("/threads/search", {
+    base: "langgraph",
     method: "POST",
     body: JSON.stringify({}),
   })
@@ -33,6 +24,7 @@ export async function fetchThreadsByAssistant(assistantId: string): Promise<Thre
 
   while (true) {
     const res = await apiClient("/threads/search", {
+      base: "langgraph",
       method: "POST",
       body: JSON.stringify({ metadata: { thread_assistant_id: assistantId }, limit: PAGE_SIZE, offset }),
     })
@@ -49,6 +41,7 @@ export async function fetchThreadsByAssistant(assistantId: string): Promise<Thre
 
 export async function createThread(data: ThreadCreate): Promise<ThreadRead> {
   const res = await apiClient("/threads", {
+    base: "langgraph",
     method: "POST",
     body: JSON.stringify({
       metadata: {
@@ -69,6 +62,7 @@ export async function updateThreadMetadata(
   metadata: Record<string, unknown>
 ): Promise<ThreadRead> {
   const res = await apiClient(`/threads/${id}`, {
+    base: "langgraph",
     method: "PATCH",
     body: JSON.stringify({ metadata }),
   })
@@ -77,14 +71,14 @@ export async function updateThreadMetadata(
 }
 
 export async function deleteThread(id: string): Promise<void> {
-  const res = await apiClient(`/threads/${id}`, { method: "DELETE" })
+  const res = await apiClient(`/threads/${id}`, { base: "langgraph", method: "DELETE" })
   if (!res.ok) return throwOnError(res, "Failed to delete thread")
 }
 
 // GET /threads/{id}/state — returns the current thread state including all messages.
 // Returns an empty array if the thread has no state yet (new thread).
 export async function fetchThreadState(threadId: string): Promise<unknown[]> {
-  const res = await apiClient(`/threads/${threadId}/state`)
+  const res = await apiClient(`/threads/${threadId}/state`, { base: "langgraph" })
   if (!res.ok) {
     if (res.status === 404) return []
     return throwOnError(res, "Failed to fetch thread history")

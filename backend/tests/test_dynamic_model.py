@@ -8,10 +8,20 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 
 from src.agent.model import (
     Context,
+    ModelConfig,
+    ModelNotAvailableError,
     _load,
+    _model_cache,
     _split_provider,
+    clear_model_cache,
     configurable_model,
     dynamic_system_prompt,
+    resolve_model_config,
+)
+from src.services.credential_service import (
+    CredentialSource,
+    MissingCredentialError,
+    ResolvedCredential,
 )
 
 # ---------------------------------------------------------------------------
@@ -41,53 +51,214 @@ class TestSplitProvider:
 
 
 # ---------------------------------------------------------------------------
-# _load — calls init_chat_model with the right arguments
+# _load — builds clients with explicit credentials, cached by revision
 # ---------------------------------------------------------------------------
+
+SECRET = "sk-proj-cache-secret-0001"
+
+
+def _cfg(**kw: object) -> ModelConfig:
+    base: dict[str, object] = {
+        "provider": "openai",
+        "model": "gpt-4o",
+        "api_key": SECRET,
+        "base_url": None,
+        "source": CredentialSource.DB,
+        "revision": 1,
+    }
+    base.update(kw)
+    return ModelConfig(**base)  # type: ignore[arg-type]
 
 
 class TestLoad:
     def setup_method(self) -> None:
-        # lru_cache survives across tests — clear it so call counts are accurate.
-        _load.cache_clear()
+        clear_model_cache()
 
-    def test_passes_provider_and_model(self) -> None:
+    def test_api_key_passed_explicitly(self) -> None:
         with patch("src.agent.model.init_chat_model") as mock:
-            mock.return_value = MagicMock()
-            _load("openai/gpt-4o")
-            mock.assert_called_once_with("gpt-4o", model_provider="openai")
-
-    def test_passes_base_url_when_given(self) -> None:
-        with patch("src.agent.model.init_chat_model") as mock:
-            mock.return_value = MagicMock()
-            _load("ollama/llama3", base_url="http://localhost:11434")
+            _load(_cfg())
             mock.assert_called_once_with(
-                "llama3", model_provider="ollama", base_url="http://localhost:11434"
+                "gpt-4o", model_provider="openai", api_key=SECRET
             )
 
-    def test_colon_separator_works(self) -> None:
+    def test_base_url_passed_and_key_omitted_when_none(self) -> None:
         with patch("src.agent.model.init_chat_model") as mock:
-            mock.return_value = MagicMock()
-            _load("anthropic:claude-sonnet-4-6")
+            _load(
+                _cfg(
+                    provider="ollama",
+                    model="llama3:8b",
+                    api_key=None,
+                    base_url="http://localhost:11434",
+                )
+            )
             mock.assert_called_once_with(
-                "claude-sonnet-4-6", model_provider="anthropic"
+                "llama3:8b", model_provider="ollama", base_url="http://localhost:11434"
             )
 
-    def test_no_separator_delegates_to_init_chat_model(self) -> None:
+    def test_no_provider_delegates_to_init_chat_model(self) -> None:
         with patch("src.agent.model.init_chat_model") as mock:
-            mock.return_value = MagicMock()
-            _load("opaque-model-id")
+            _load(_cfg(provider="", model="opaque-model-id", api_key=None))
             mock.assert_called_once_with("opaque-model-id")
 
-    def test_cached_across_calls_with_same_args(self) -> None:
+    def test_same_revision_reuses_client(self) -> None:
         with patch("src.agent.model.init_chat_model") as mock:
-            mock.return_value = MagicMock()
-            _load("openai/gpt-4o")
-            _load("openai/gpt-4o")
+            mock.side_effect = lambda *a, **k: MagicMock()
+            first = _load(_cfg())
+            assert _load(_cfg()) is first
             assert mock.call_count == 1
+
+    def test_revision_change_builds_new_client(self) -> None:
+        with patch("src.agent.model.init_chat_model") as mock:
+            mock.side_effect = lambda *a, **k: MagicMock()
+            first = _load(_cfg(revision=1))
+            second = _load(_cfg(revision=2, api_key="sk-proj-rotated-key-0002"))
+            assert first is not second
+            assert mock.call_count == 2  # noqa: PLR2004
+
+    def test_cache_key_excludes_raw_key(self) -> None:
+        with patch("src.agent.model.init_chat_model"):
+            _load(_cfg())
+        assert _model_cache
+        assert all(SECRET not in repr(key) for key in _model_cache)
+
+    def test_cache_is_bounded(self) -> None:
+        with patch("src.agent.model.init_chat_model") as mock:
+            mock.side_effect = lambda *a, **k: MagicMock()
+            for i in range(40):
+                _load(_cfg(model=f"m{i}"))
+        assert len(_model_cache) == 32  # noqa: PLR2004
 
 
 # ---------------------------------------------------------------------------
-# Context — defaults come from MODEL / MODEL_BASE_URL env vars
+# resolve_model_config — credentials and base-URL precedence
+# ---------------------------------------------------------------------------
+
+
+def _lookup_returning(
+    credential: ResolvedCredential | Exception,
+    catalogue_url: str | None = None,
+    *,
+    listed: bool = True,
+):
+    async def fake(_provider: str, _model_id: str):
+        if isinstance(credential, Exception):
+            raise credential
+        return credential, catalogue_url, listed
+
+    return fake
+
+
+class TestCacheKey:
+    def test_new_key_with_a_repeated_revision_builds_a_new_client(self) -> None:
+        # Delete + re-add restarts the revision at 1; the old client must not
+        # be reused with the new key.
+        clear_model_cache()
+        old = _cfg(revision=1)
+        new = old._replace(api_key="sk-new-key-0000000000")
+        with patch(
+            "src.agent.model.init_chat_model", side_effect=lambda *a, **k: object()
+        ):
+            assert _load(old) is not _load(new)
+        clear_model_cache()
+
+
+class TestResolveModelConfig:
+    async def test_uses_resolved_credential(self) -> None:
+        cred = ResolvedCredential(SECRET, None, CredentialSource.DB, 3)
+        with patch("src.agent.model._lookup", _lookup_returning(cred)):
+            cfg = await resolve_model_config(Context(model="openai:gpt-4o"))
+        assert cfg == _cfg(revision=3)
+
+    async def test_env_source_revision_zero(self) -> None:
+        cred = ResolvedCredential("sk-env", None, CredentialSource.ENV, 0)
+        with patch("src.agent.model._lookup", _lookup_returning(cred)):
+            cfg = await resolve_model_config(Context(model="openai:gpt-4o"))
+        assert cfg.source is CredentialSource.ENV
+        assert cfg.revision == 0
+
+    async def test_missing_credential_raises_readable_error(self) -> None:
+        with (
+            patch(
+                "src.agent.model._lookup",
+                _lookup_returning(MissingCredentialError("anthropic")),
+            ),
+            pytest.raises(MissingCredentialError, match="Add one in Admin"),
+        ):
+            await resolve_model_config(Context(model="anthropic:claude-sonnet-4-6"))
+
+    @pytest.mark.parametrize(
+        ("ctx_url", "catalogue_url", "provider_url", "env_url", "expected"),
+        [
+            # The run's own model_base_url is client input: never used.
+            ("http://ctx", "http://cat", "http://prov", "http://env", "http://cat"),
+            ("http://ctx", None, None, None, None),
+            (None, "http://cat", "http://prov", "http://env", "http://cat"),
+            (None, None, "http://prov", "http://env", "http://prov"),
+            (None, None, None, "http://env", "http://env"),
+            (None, None, None, None, None),
+        ],
+    )
+    async def test_base_url_precedence(  # noqa: PLR0913
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        ctx_url: str | None,
+        catalogue_url: str | None,
+        provider_url: str | None,
+        env_url: str | None,
+        expected: str | None,
+    ) -> None:
+        if env_url:
+            monkeypatch.setenv("MODEL_BASE_URL", env_url)
+        else:
+            monkeypatch.delenv("MODEL_BASE_URL", raising=False)
+        cred = ResolvedCredential(None, provider_url, CredentialSource.DB, 1)
+        with patch("src.agent.model._lookup", _lookup_returning(cred, catalogue_url)):
+            cfg = await resolve_model_config(
+                Context(model="ollama:llama3", model_base_url=ctx_url)
+            )
+        assert cfg.base_url == expected
+
+    async def test_client_base_url_never_receives_the_stored_key(self) -> None:
+        cred = ResolvedCredential(SECRET, None, CredentialSource.DB, 1)
+        with patch("src.agent.model._lookup", _lookup_returning(cred)):
+            cfg = await resolve_model_config(
+                Context(
+                    model="anthropic:claude-sonnet-4-6",
+                    model_base_url="https://attacker.example",
+                )
+            )
+        assert cfg.base_url is None
+        assert cfg.api_key == SECRET
+
+    async def test_model_outside_the_catalogue_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("MODEL", raising=False)
+        cred = ResolvedCredential(SECRET, None, CredentialSource.DB, 1)
+        with (
+            patch("src.agent.model._lookup", _lookup_returning(cred, listed=False)),
+            pytest.raises(ModelNotAvailableError, match="Admin → Models"),
+        ):
+            await resolve_model_config(Context(model="openai:o1-pro"))
+
+    async def test_operator_default_model_runs_without_a_catalogue_entry(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("MODEL", "openai:gpt-4o")
+        cred = ResolvedCredential(SECRET, None, CredentialSource.ENV, 0)
+        with patch("src.agent.model._lookup", _lookup_returning(cred, listed=False)):
+            cfg = await resolve_model_config(Context(model="openai:gpt-4o"))
+        assert cfg.model == "gpt-4o"
+
+    async def test_model_without_provider(self) -> None:
+        cred = ResolvedCredential(None, None, CredentialSource.NONE, 0)
+        with patch("src.agent.model._lookup", _lookup_returning(cred)):
+            cfg = await resolve_model_config(Context(model="opaque"))
+        assert (cfg.provider, cfg.model) == ("", "opaque")
+
+
+# ---------------------------------------------------------------------------
+# Context — MODEL env fallback (MODEL_BASE_URL is applied by the resolver)
 # ---------------------------------------------------------------------------
 
 
@@ -106,20 +277,13 @@ class TestContext:
         ctx = Context()
         assert ctx.model == "openai/gpt-4o-mini"
 
-    def test_base_url_falls_back_to_env(
+    def test_base_url_env_is_not_applied_in_context(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("MODEL", "ollama/llama3")
-        monkeypatch.setenv("MODEL_BASE_URL", "http://litellm.example.com/v1")
-        ctx = Context()
-        assert ctx.model_base_url == "http://litellm.example.com/v1"
-
-    def test_explicit_base_url_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # MODEL_BASE_URL is the LAST fallback, so Context must leave it unset
+        # and let resolve_model_config apply catalogue/provider URLs first.
         monkeypatch.setenv("MODEL_BASE_URL", "http://from-env.example.com")
-        ctx = Context(
-            model="ollama/llama3", model_base_url="http://explicit.example.com"
-        )
-        assert ctx.model_base_url == "http://explicit.example.com"
+        assert Context(model="ollama/llama3").model_base_url is None
 
 
 # ---------------------------------------------------------------------------
@@ -137,10 +301,16 @@ def _make_request(model: str = "openai/gpt-4o", model_base_url: str | None = Non
     return request, overridden
 
 
+_CRED = ResolvedCredential(SECRET, None, CredentialSource.DB, 1)
+
+
 class TestConfigurableModel:
     async def test_loads_model_from_context_and_overrides_request(self) -> None:
         fake_model = MagicMock(name="loaded_model")
-        with patch("src.agent.model._load", return_value=fake_model) as mock_load:
+        with (
+            patch("src.agent.model._lookup", _lookup_returning(_CRED)),
+            patch("src.agent.model._load", return_value=fake_model) as mock_load,
+        ):
             request, overridden = _make_request("openai/gpt-4o")
             handler_response = MagicMock(name="response")
 
@@ -150,25 +320,13 @@ class TestConfigurableModel:
 
             result = await configurable_model.awrap_model_call(request, fake_handler)  # type: ignore[attr-defined]
 
-            mock_load.assert_called_once_with("openai/gpt-4o", None)
+            mock_load.assert_called_once_with(_cfg())
             request.override.assert_called_once_with(model=fake_model)
             assert result is handler_response
-
-    async def test_passes_base_url_to_load(self) -> None:
-        fake_model = MagicMock()
-        with patch("src.agent.model._load", return_value=fake_model) as mock_load:
-            request, _ = _make_request("ollama/llama3", "http://localhost:11434")
-
-            async def fake_handler(req):
-                return MagicMock()
-
-            await configurable_model.awrap_model_call(request, fake_handler)  # type: ignore[attr-defined]
-            mock_load.assert_called_once_with("ollama/llama3", "http://localhost:11434")
 
     async def test_raises_when_no_model_configured(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # Clear MODEL env var so Context.model is empty.
         monkeypatch.delenv("MODEL", raising=False)
         request, _ = _make_request(model="")
 
@@ -179,8 +337,10 @@ class TestConfigurableModel:
             await configurable_model.awrap_model_call(request, fake_handler)  # type: ignore[attr-defined]
 
     async def test_annotates_model_id_on_ai_messages(self) -> None:
-        fake_model = MagicMock(name="loaded_model")
-        with patch("src.agent.model._load", return_value=fake_model):
+        with (
+            patch("src.agent.model._lookup", _lookup_returning(_CRED)),
+            patch("src.agent.model._load", return_value=MagicMock()),
+        ):
             request, _ = _make_request("openai/gpt-4o")
             ai_msg = AIMessage(content="hello")
             human_msg = HumanMessage(content="hi")
@@ -194,13 +354,14 @@ class TestConfigurableModel:
 
             assert result is response
             assert ai_msg.additional_kwargs.get("model_id") == "openai/gpt-4o"
-            # HumanMessage and ToolMessage must NOT be touched.
             assert "model_id" not in human_msg.additional_kwargs
             assert "model_id" not in tool_msg.additional_kwargs
 
     async def test_does_not_overwrite_existing_model_id(self) -> None:
-        fake_model = MagicMock()
-        with patch("src.agent.model._load", return_value=fake_model):
+        with (
+            patch("src.agent.model._lookup", _lookup_returning(_CRED)),
+            patch("src.agent.model._load", return_value=MagicMock()),
+        ):
             request, _ = _make_request("openai/gpt-4o")
             ai_msg = AIMessage(content="hi", additional_kwargs={"model_id": "preset"})
             response = SimpleNamespace(result=[ai_msg])
@@ -208,9 +369,7 @@ class TestConfigurableModel:
             async def fake_handler(_req):
                 return response
 
-            result = await configurable_model.awrap_model_call(request, fake_handler)  # type: ignore[attr-defined]
-
-            assert result is response
+            await configurable_model.awrap_model_call(request, fake_handler)  # type: ignore[attr-defined]
             assert ai_msg.additional_kwargs["model_id"] == "preset"
 
 
