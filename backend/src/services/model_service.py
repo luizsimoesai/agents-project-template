@@ -39,9 +39,7 @@ class ModelService:
         """
         await self.session.execute(update(LLMModel).values(is_default=False))
         await self.session.execute(
-            update(LLMModel)
-            .where(LLMModel.id == model_id)
-            .values(is_default=True)
+            update(LLMModel).where(LLMModel.id == model_id).values(is_default=True)
         )
         await self.session.commit()
         read = await self.get_model(model_id)

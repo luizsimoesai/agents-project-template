@@ -106,9 +106,7 @@ class TestContext:
         ctx = Context()
         assert ctx.model == "openai/gpt-4o-mini"
 
-    def test_base_url_falls_back_to_env(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_base_url_falls_back_to_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("MODEL", "ollama/llama3")
         monkeypatch.setenv("MODEL_BASE_URL", "http://litellm.example.com/v1")
         ctx = Context()

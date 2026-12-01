@@ -4,6 +4,7 @@ Catches the anti-pattern of an uncommented placeholder LLM API key (e.g.
 `OPENAI_API_KEY=sk-...`) sneaking back into the example file. Such a value
 looks configured to humans skimming the file but fails at first LLM call.
 """
+
 from pathlib import Path
 
 ENV_EXAMPLE = Path(__file__).resolve().parents[1] / ".env.example"

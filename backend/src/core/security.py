@@ -37,9 +37,7 @@ def create_access_token(user_id: uuid.UUID) -> str:
     and includes a 'type' claim so decode_token can reject refresh tokens
     when an access token is required.
     """
-    expire = datetime.now(UTC) + timedelta(
-        minutes=settings.access_token_expire_minutes
-    )
+    expire = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
     payload = {
         "sub": str(user_id),
         "type": "access",
@@ -60,9 +58,7 @@ def create_refresh_token(user_id: uuid.UUID, jti: str) -> str:
     On every /auth/refresh the server rejects any token whose jti does not
     match the current stored value, which detects replay of a stolen token.
     """
-    expire = datetime.now(UTC) + timedelta(
-        days=settings.refresh_token_expire_days
-    )
+    expire = datetime.now(UTC) + timedelta(days=settings.refresh_token_expire_days)
     payload = {
         "sub": str(user_id),
         "type": "refresh",

@@ -195,9 +195,7 @@ async def test_refresh_missing_jti_rejected(mock_session, user_factory):
     assert exc_info.value.status_code == _HTTP_401
 
 
-async def test_refresh_inactive_user_rejected(
-    mock_session, user_factory, make_token
-):
+async def test_refresh_inactive_user_rejected(mock_session, user_factory, make_token):
     """An inactive user's refresh token is rejected even with matching jti."""
     user = user_factory(is_active=False)
     user.refresh_jti = "stored-jti"
@@ -306,9 +304,7 @@ class TestChangePassword:
         assert user.refresh_jti is None
         mock_session.commit.assert_awaited()
 
-    async def test_wrong_current_password_raises_400(
-        self, mock_session, user_factory
-    ):
+    async def test_wrong_current_password_raises_400(self, mock_session, user_factory):
         user = user_factory()
         user.refresh_jti = "active-jti"
         original_hash = user.password_hash

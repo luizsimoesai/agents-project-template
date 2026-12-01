@@ -53,9 +53,7 @@ class AuthService:
         # Constant-time comparison: pwd_context.verify avoids timing attacks.
         # We still call verify even when user is None (using a dummy hash) so the
         # response time does not reveal whether the email exists.
-        password_hash = (
-            user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
-        )
+        password_hash = user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
         valid = _verify_password(data.password, password_hash)
 
         if user is None or not valid or not user.is_active:
