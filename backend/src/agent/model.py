@@ -105,6 +105,14 @@ def _load(cfg: ModelConfig) -> BaseChatModel:
     if cached is not None:
         _model_cache.move_to_end(key)
         return cached
+    if cfg.provider == "fake":
+        if not settings.fake_llm_enabled:
+            raise ValueError("The fake provider is only available with ENV_MODE=TEST")
+        from src.agent.fake_model import build  # noqa: PLC0415
+
+        fake = build()
+        _model_cache[key] = fake
+        return fake
     # Checked on a cache miss only: the URL is fixed for a cached entry.
     guard_model_url(cfg.base_url, settings)
     kwargs: dict[str, Any] = {}
