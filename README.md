@@ -80,17 +80,35 @@ flowchart TB
 
 ## Screenshots
 
-| Login | Assistant picker |
-|-------|------------------|
-| ![Login screen](assets/screenshots/login.png) | ![Assistant picker](assets/screenshots/assistant-picker.png) |
+**First run: the setup wizard** opens in the browser and walks you from an empty install
+to a working chat.
 
-| Create an assistant | Chat with streaming |
-|---------------------|---------------------|
-| ![Create assistant dialog](assets/screenshots/create-assistant.png) | ![Chat with streaming response](assets/screenshots/chat.png) |
+| Create the admin account | Connect a model provider |
+|--------------------------|--------------------------|
+| ![Setup: account step](assets/screenshots/setup-account.png) | ![Setup: providers step](assets/screenshots/setup-providers.png) |
 
-| Admin · model catalogue |
-|-------------------------|
-| ![Admin model catalogue](assets/screenshots/admin-models.png) |
+| Pick models | Ready to chat |
+|-------------|---------------|
+| ![Setup: models step](assets/screenshots/setup-models.png) | ![Setup: summary](assets/screenshots/setup-summary.png) |
+
+**Everyday use.**
+
+| Chat with streaming | Assistants |
+|---------------------|------------|
+| ![Chat with a streamed reply from a local Ollama model](assets/screenshots/chat.png) | ![Assistant picker](assets/screenshots/assistant-picker.png) |
+
+| Create an assistant | Sign in |
+|---------------------|---------|
+| ![New assistant dialog](assets/screenshots/create-assistant.png) | ![Sign-in page](assets/screenshots/login.png) |
+
+**Admin.**
+
+| Provider keys (stored encrypted, shown masked) | Model catalogue |
+|------------------------------------------------|-----------------|
+| ![Admin: providers](assets/screenshots/admin-providers.png) | ![Admin: models](assets/screenshots/admin-models.png) |
+
+Regenerate them with `make screenshots` (isolated test stack plus a local Ollama chat
+model, `qwen3.5:0.8b` by default; set `SCREENSHOT_MODEL` to use another).
 
 ## Prerequisites
 
@@ -153,6 +171,7 @@ Run `make` to list them all.
 | `make format` | Format the backend |
 | `make check` | `lint` + `test` (what CI runs) |
 | `make e2e` | Browser tests in an isolated stack (own Postgres, API and web app; fake LLM) |
+| `make screenshots` | Regenerate the README screenshots (isolated stack + a local Ollama model) |
 | `make build` | Build the frontend into `frontend/dist` |
 | `make reset-db` | Delete **all** local data, including threads and checkpoints (asks for `yes`) |
 | `make create-admin email=… password=… name=…` | Create the first admin without a browser |
@@ -194,6 +213,10 @@ the raw equivalents (run from the repository root unless noted):
   saved provider keys cannot be decrypted and must be entered again. Keep it apart from
   database backups: a leaked backup alone does not reveal the keys.
 - **Passwords** need at least 12 characters.
+- **Admins decide which models run and where keys go.** A chat can only use a model
+  that is active in Admin → Models (or the `MODEL` default), and the server picks its
+  base URL from the catalogue or the provider settings. URLs sent by a client are
+  ignored, so no user can send a stored key to a server of their choice.
 - **Production guards.** With `ENV_MODE=PRODUCTION` the API refuses to start unless
   `COOKIE_SECURE=true`, `SECRETS_ENCRYPTION_KEY` is valid, `AUTH_TYPE` is not `noop`,
   `DEBUG=false` and the fake test provider is off. Model URLs that point at private or
@@ -201,7 +224,9 @@ the raw equivalents (run from the repository root unless noted):
   your own network).
 - **Rate limits** (login, sign-up, refresh, provider changes) are kept in memory, which
   is right for a single API instance. Running several instances needs a shared
-  [slowapi](https://github.com/laurents/slowapi) storage such as Redis.
+  [slowapi](https://github.com/laurents/slowapi) storage such as Redis. Behind the
+  production proxy the API reads each client's IP from `X-Forwarded-For`, so limits
+  apply per client.
 - **Same site.** The refresh token is an `HttpOnly; Secure; SameSite=Lax` cookie, so the
   web app and the API must be on the same domain (or subdomains of one domain). The
   production stack serves both from one domain.
@@ -281,6 +306,10 @@ Models accept both the `provider/model` and `provider:model` forms, e.g.:
 - `"openai:gpt-4o-mini"`
 - `"ollama/llama3:8b"` (requires a local Ollama)
 
+The model must be active in Admin → Models (or be the `MODEL` default); otherwise the run
+fails with "Model … is not available". A `model_base_url` sent with a run is ignored:
+base URLs come from the model catalogue or the provider settings.
+
 ---
 
 ## Registering a new agent type
@@ -352,8 +381,9 @@ Caddy publishes ports (80 and 443).
 6. **Finish the wizard** at `https://$DOMAIN` (providers, models, first assistant).
 
 **Backups.** The `backup` service writes `backups/backend-YYYY-MM-DD-HHMM.sql.gz` next
-to `compose.prod.yml` once a day and keeps the newest 14 (`BACKUP_KEEP`). Copy that
-folder off the server. A manual backup:
+to `compose.prod.yml` once a day and keeps the newest 14 (`BACKUP_KEEP`). The files are
+readable by their owner only: they hold password hashes, encrypted keys and every
+conversation. Copy that folder off the server. A manual backup:
 
 ```bash
 docker compose -f compose.prod.yml --env-file .env.prod exec -T postgres \
