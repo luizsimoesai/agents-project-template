@@ -10,7 +10,7 @@ import httpx
 import pytest
 from fastapi import HTTPException
 
-from src.api.routes.setup import warn_if_unclaimed
+from src.api.routes.setup import get_ollama_models, warn_if_unclaimed
 from src.core.security import get_current_admin
 from src.schemas.setup import SetupStatus
 from src.schemas.user import UserRead
@@ -77,7 +77,12 @@ def client(
     test_app.dependency_overrides[get_credential_service] = lambda: creds
     test_app.dependency_overrides[get_model_service] = lambda: models
     test_app.dependency_overrides[get_current_admin] = lambda: ADMIN
+    test_app.dependency_overrides[get_ollama_models] = lambda: _no_ollama_models
     return _client(test_app)
+
+
+async def _no_ollama_models() -> list[str]:
+    return []
 
 
 async def test_status_is_public_with_four_keys(
@@ -151,6 +156,50 @@ async def test_catalog_adds_ollama_entry(
     entries = resp.json()
     assert [e["model_id"] for e in entries] == ["ollama:llama3.2"]
     assert entries[0]["is_default"] is True
+
+
+async def test_catalog_lists_installed_ollama_models_without_a_typed_name(
+    test_app: Any, client: httpx.AsyncClient, creds: AsyncMock
+) -> None:
+    # After a resume (new browser) the typed model name is gone; the server
+    # still offers what Ollama has installed.
+    creds.configured_providers.return_value = {"ollama"}
+
+    async def installed() -> list[str]:
+        return ["llama3.2", "qwen3.5:0.8b"]
+
+    test_app.dependency_overrides[get_ollama_models] = lambda: installed
+    resp = await client.get("/api/v1/setup/catalog")
+    assert [e["model_id"] for e in resp.json()] == [
+        "ollama:llama3.2",
+        "ollama:qwen3.5:0.8b",
+    ]
+
+
+async def test_catalog_typed_ollama_name_is_not_duplicated(
+    test_app: Any, client: httpx.AsyncClient, creds: AsyncMock
+) -> None:
+    creds.configured_providers.return_value = {"ollama"}
+
+    async def installed() -> list[str]:
+        return ["llama3.2"]
+
+    test_app.dependency_overrides[get_ollama_models] = lambda: installed
+    resp = await client.get(
+        "/api/v1/setup/catalog", params={"ollama_model": "llama3.2"}
+    )
+    assert [e["model_id"] for e in resp.json()] == ["ollama:llama3.2"]
+
+
+async def test_catalog_skips_ollama_lookup_when_not_connected(
+    test_app: Any, client: httpx.AsyncClient
+) -> None:
+    async def boom() -> list[str]:
+        raise AssertionError("Ollama must not be queried")
+
+    test_app.dependency_overrides[get_ollama_models] = lambda: boom
+    resp = await client.get("/api/v1/setup/catalog")
+    assert resp.status_code == 200  # noqa: PLR2004
 
 
 async def test_models_default_must_be_selected(

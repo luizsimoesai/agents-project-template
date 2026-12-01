@@ -108,3 +108,44 @@ async def check(  # noqa: PLR0911, PLR0912, PLR0913 — one flat branch per outc
         if not _ollama_has_model(tags, model):
             return _fail(f"Model '{model}' not found on this Ollama server")
     return ProviderTestResult(ok=True)
+
+
+async def list_ollama_models(
+    base_url: str,
+    *,
+    client: httpx.AsyncClient | None = None,
+    settings: Settings | None = None,
+) -> list[str]:
+    """Names of the models installed on an Ollama server, sorted.
+
+    Used by the setup catalogue, so a resumed wizard still offers Ollama
+    models after the name typed in the browser is gone. Best effort: an
+    unsafe URL, an unreachable server or an unexpected answer gives [].
+    """
+    if settings is None:
+        from src.core.settings import settings as app_settings  # noqa: PLC0415
+
+        settings = app_settings
+    try:
+        guard_model_url(base_url, settings)
+    except UnsafeURLError:
+        return []
+    owns_client = client is None
+    http = client or httpx.AsyncClient()
+    try:
+        resp = await http.get(
+            f"{base_url.rstrip('/')}/api/tags", timeout=TIMEOUT_SECONDS
+        )
+        if resp.status_code != 200:  # noqa: PLR2004
+            return []
+        models = resp.json().get("models")
+        if not isinstance(models, list):
+            return []
+        return sorted(
+            {m["name"] for m in models if isinstance(m, dict) and m.get("name")}
+        )
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return []
+    finally:
+        if owns_client:
+            await http.aclose()

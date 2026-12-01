@@ -1,9 +1,12 @@
 """Server-side "Test connection": minimal call, short timeout, fixed messages."""
 
+import base64
+
 import httpx
 import pytest
 
-from src.services.provider_check import check
+from src.core.settings import Settings
+from src.services.provider_check import check, list_ollama_models
 
 SECRET = "sk-secret-value-123456"
 
@@ -125,3 +128,64 @@ async def test_fake_provider(key: str, ok: bool) -> None:
     assert result.ok is ok
     if not ok:
         assert result.error == "Invalid API key"
+
+
+# --- list_ollama_models: what the setup catalogue offers after a resume -----
+
+
+async def test_list_ollama_models_returns_installed_names() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == "http://localhost:11434/api/tags"
+        return httpx.Response(
+            200,
+            json={"models": [{"name": "qwen3.5:0.8b"}, {"name": "llama3.2:latest"}]},
+        )
+
+    names = await list_ollama_models("http://localhost:11434/", client=_client(handler))
+    assert names == ["llama3.2:latest", "qwen3.5:0.8b"]
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(500),
+        httpx.Response(200, text="not json"),
+        httpx.Response(200, json={"unexpected": True}),
+    ],
+)
+async def test_list_ollama_models_empty_on_bad_answer(response: httpx.Response) -> None:
+    names = await list_ollama_models(
+        "http://localhost:11434", client=_client(lambda _r: response)
+    )
+    assert names == []
+
+
+async def test_list_ollama_models_empty_when_unreachable() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    assert await list_ollama_models("http://localhost:1", client=_client(handler)) == []
+
+
+async def test_list_ollama_models_respects_the_url_guard() -> None:
+    called = False
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal called
+        called = True
+        return httpx.Response(200, json={"models": [{"name": "x"}]})
+
+    prod = Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        jwt_secret_key="x" * 64,
+        postgres_password="pw",
+        env_mode="PRODUCTION",
+        cookie_secure=True,
+        debug=False,
+        secrets_encryption_key=base64.b64encode(b"\x01" * 32).decode(),
+    )
+    names = await list_ollama_models(
+        "http://127.0.0.1:11434", client=_client(handler), settings=prod
+    )
+    assert names == []
+    assert called is False
