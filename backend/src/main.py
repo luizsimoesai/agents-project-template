@@ -5,6 +5,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from src.api.routes.auth import router as auth_router
 from src.api.routes.models import router as models_router
+from src.api.routes.providers import router as providers_router
 from src.api.routes.users import router as users_router
 from src.core.rate_limit import limiter
 
@@ -36,3 +37,6 @@ app.include_router(users_router, prefix="/api/v1")
 
 # All model catalog endpoints live under /api/v1/models.
 app.include_router(models_router, prefix="/api/v1")
+
+# LLM provider credentials (admin only; writes require current_password).
+app.include_router(providers_router, prefix="/api/v1")

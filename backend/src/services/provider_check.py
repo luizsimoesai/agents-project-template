@@ -1,0 +1,95 @@
+"""Server-side "Test connection" for LLM providers.
+
+One minimal, free call per provider with a short timeout. Errors are mapped
+to fixed, readable strings: provider or httpx messages are never returned,
+since they may echo the key back.
+"""
+
+from __future__ import annotations
+
+import httpx
+
+from src.schemas.provider import ProviderTestResult
+
+TIMEOUT_SECONDS = 5.0
+_AUTH_FAILURES = {401, 403}
+
+_ENDPOINTS = {
+    "anthropic": "https://api.anthropic.com/v1/models",
+    "openai": "https://api.openai.com/v1/models",
+    "openrouter": "https://openrouter.ai/api/v1/key",
+}
+
+
+def _fail(error: str) -> ProviderTestResult:
+    return ProviderTestResult(ok=False, error=error)
+
+
+def _headers(provider: str, api_key: str) -> dict[str, str]:
+    if provider == "anthropic":
+        return {"x-api-key": api_key, "anthropic-version": "2023-06-01"}
+    return {"authorization": f"Bearer {api_key}"}
+
+
+def _ollama_has_model(tags: object, model: str) -> bool:
+    names = {
+        m.get("name")
+        for m in (tags.get("models", []) if isinstance(tags, dict) else [])
+        if isinstance(m, dict)
+    }
+    return model in names or f"{model}:latest" in names
+
+
+async def _get(
+    client: httpx.AsyncClient, url: str, headers: dict[str, str]
+) -> httpx.Response:
+    return await client.get(url, headers=headers, timeout=TIMEOUT_SECONDS)
+
+
+async def check(  # noqa: PLR0911, PLR0912 — one flat branch per outcome
+    provider: str,
+    *,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    model: str | None = None,
+    client: httpx.AsyncClient | None = None,
+) -> ProviderTestResult:
+    if provider == "fake":
+        ok = bool(api_key and api_key.startswith("fake-valid-"))
+        return ProviderTestResult(ok=True) if ok else _fail("Invalid API key")
+
+    if provider == "ollama":
+        if not base_url:
+            return _fail("Enter the server URL to test")
+        url = f"{base_url.rstrip('/')}/api/tags"
+        headers: dict[str, str] = {}
+    else:
+        if not api_key:
+            return _fail("Enter an API key to test")
+        url = _ENDPOINTS[provider]
+        headers = _headers(provider, api_key)
+
+    owns_client = client is None
+    http = client or httpx.AsyncClient()
+    try:
+        resp = await _get(http, url, headers)
+    except httpx.TimeoutException:
+        return _fail(f"Timed out after {TIMEOUT_SECONDS:g} seconds")
+    except httpx.HTTPError:
+        return _fail("Could not reach host")
+    finally:
+        if owns_client:
+            await http.aclose()
+
+    if resp.status_code in _AUTH_FAILURES:
+        return _fail("Invalid API key")
+    if resp.status_code != 200:  # noqa: PLR2004
+        return _fail(f"Unexpected response (HTTP {resp.status_code})")
+    if provider == "ollama" and model:
+        try:
+            tags = resp.json()
+        except ValueError:
+            return _fail("Unexpected response (HTTP 200)")
+        if not _ollama_has_model(tags, model):
+            return _fail(f"Model '{model}' not found on this Ollama server")
+    return ProviderTestResult(ok=True)
