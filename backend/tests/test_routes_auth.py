@@ -90,7 +90,7 @@ class TestRegister:
     async def test_register_valid(self, auth_client):
         client, mock_user_svc, _ = auth_client
         user = _make_user_read(email="new@example.com")
-        mock_user_svc.create_user.return_value = user
+        mock_user_svc.register.return_value = user
 
         resp = await client.post(
             "/api/v1/auth/register",
@@ -109,7 +109,7 @@ class TestRegister:
 
     async def test_register_duplicate_email(self, auth_client):
         client, mock_user_svc, _ = auth_client
-        mock_user_svc.create_user.side_effect = HTTPException(
+        mock_user_svc.register.side_effect = HTTPException(
             status_code=_HTTP_409,
             detail="A user with this email already exists",
         )

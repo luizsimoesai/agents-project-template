@@ -64,8 +64,14 @@ class SetupService:
         return await self._status_for(row)
 
     async def mark_admin_created(self) -> None:
-        """Called inside the first-admin registration transaction (no commit)."""
+        """Called inside the first-admin registration transaction (no commit).
+
+        Only moves a ``pending`` onboarding forward; an install that already
+        finished (or skipped) setup keeps its state.
+        """
         row = await self._row()
+        if row.onboarding_status != "pending":
+            return
         row.onboarding_status = "in_progress"
         row.onboarding_step = "providers"
 

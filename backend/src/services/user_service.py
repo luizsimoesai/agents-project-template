@@ -2,13 +2,15 @@ import uuid
 
 from aegra_api.core.orm import get_session
 from fastapi import Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.locks import FIRST_ADMIN_LOCK_ID
 from src.core.security import _hash_password
 from src.models.user import User
 from src.schemas.user import UserCreate, UserRead, UserUpdate
+from src.services.setup_service import SetupService
 
 
 class UserService:
@@ -21,19 +23,48 @@ class UserService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def create_user(self, data: UserCreate) -> UserRead:
-        """Persist a new user and return its public representation.
+    async def register(self, data: UserCreate, *, as_admin: bool = False) -> UserRead:
+        """The ONLY way users are created (sign-up, admin back-office, CLI).
 
-        Hashes the plain-text password with bcrypt before storing.
-        Raises 409 if a user with the same email already exists.
+        In one transaction: take an advisory lock, count users, insert. The
+        first account ever becomes admin and moves onboarding to the
+        providers step. ``as_admin=True`` (create-admin CLI) also makes an
+        admin, but only while no admin exists — checked under the same lock.
+        Raises 409 if the email is taken or, with ``as_admin``, if an admin
+        already exists.
         """
-        hashed = _hash_password(data.password)
+        hashed = _hash_password(data.password)  # slow: keep it outside the lock
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(FIRST_ADMIN_LOCK_ID))
+        )
+        users = (
+            await self.session.execute(select(func.count()).select_from(User))
+        ).scalar_one()
+        admin_exists = (
+            users > 0
+            and (
+                await self.session.execute(
+                    select(User.id).where(User.is_admin.is_(True)).limit(1)
+                )
+            ).first()
+            is not None
+        )
+        if as_admin and admin_exists:
+            await self.session.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An admin already exists",
+            )
+        is_admin = users == 0 or as_admin
         user = User(  # type: ignore[call-arg]
             name=data.name,
             email=data.email,
             password_hash=hashed,
+            is_admin=is_admin,
         )
         self.session.add(user)
+        if is_admin and not admin_exists:
+            await SetupService(self.session).mark_admin_created()
         try:
             await self.session.commit()
             await self.session.refresh(user)

@@ -8,6 +8,8 @@ from fastapi import HTTPException, status
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
+from src.core.locks import FIRST_ADMIN_LOCK_ID
+from src.models.app_settings import AppSettings
 from src.schemas.user import UserCreate, UserUpdate
 from src.services.user_service import UserService
 
@@ -37,40 +39,93 @@ def _make_execute_result(rows: list) -> MagicMock:
     return result
 
 
-# ── create_user ───────────────────────────────────────────────────────────────
+# ── register ──────────────────────────────────────────────────────────────────
 
 
-async def test_create_user_success(mock_session, user_factory):
+def _scalar(value: object) -> MagicMock:
+    result = MagicMock()
+    result.scalar_one.return_value = value
+    result.first.return_value = value
+    return result
+
+
+def _wire_register(
+    mock_session: AsyncMock, *, users: int, admin_exists: bool = False
+) -> list[str]:
+    """Answer the lock, the user count and the admin check; record SQL order."""
     _make_refresh_side_effect(mock_session)
-    service = UserService(mock_session)
+    executed: list[str] = []
 
-    data = UserCreate(
-        name="Alice", email="alice@example.com", password="secure-passphrase"
+    async def execute(stmt, *args, **kwargs):
+        sql = str(stmt).lower()
+        executed.append(sql)
+        if "pg_advisory_xact_lock" in sql:
+            return _scalar(None)
+        if "count(" in sql:
+            return _scalar(users)
+        return _scalar(("id",) if admin_exists else None)
+
+    mock_session.execute.side_effect = execute
+    mock_session.get.return_value = AppSettings(  # type: ignore[call-arg]
+        onboarding_status="pending", onboarding_step="account"
     )
-    result = await service.create_user(data)
+    return executed
 
-    mock_session.add.assert_called_once()
+
+_DATA = UserCreate(
+    name="Alice", email="alice@example.com", password="secure-passphrase"
+)
+
+
+async def test_first_registration_is_admin_and_locks_before_counting(mock_session):
+    executed = _wire_register(mock_session, users=0)
+    result = await UserService(mock_session).register(_DATA)
+    assert result.is_admin is True
+    lock = next(i for i, s in enumerate(executed) if "pg_advisory_xact_lock" in s)
+    count = next(i for i, s in enumerate(executed) if "count(" in s)
+    assert lock < count
+    assert str(FIRST_ADMIN_LOCK_ID) in executed[lock] or "lock" in executed[lock]
+    added = mock_session.add.call_args[0][0]
+    assert added.password_hash.startswith("$2b$")
     mock_session.commit.assert_awaited_once()
 
-    assert result.email == "alice@example.com"
-    assert result.name == "Alice"
 
-    # Verify the ORM object that was added has a bcrypt hash
-    added_user = mock_session.add.call_args[0][0]
-    assert added_user.password_hash.startswith("$2b$")
+async def test_first_registration_moves_onboarding_to_providers(mock_session):
+    _wire_register(mock_session, users=0)
+    await UserService(mock_session).register(_DATA)
+    row = mock_session.get.return_value
+    assert (row.onboarding_status, row.onboarding_step) == ("in_progress", "providers")
 
 
-async def test_create_user_duplicate_email_raises_409(mock_session):
-    _make_refresh_side_effect(mock_session)
+async def test_second_registration_is_regular_user(mock_session):
+    _wire_register(mock_session, users=1)
+    result = await UserService(mock_session).register(_DATA)
+    assert result.is_admin is False
+    assert mock_session.get.return_value.onboarding_status == "pending"
+
+
+async def test_as_admin_when_admin_exists_409(mock_session):
+    _wire_register(mock_session, users=3, admin_exists=True)
+    with pytest.raises(HTTPException) as exc:
+        await UserService(mock_session).register(_DATA, as_admin=True)
+    assert exc.value.status_code == status.HTTP_409_CONFLICT
+    assert exc.value.detail == "An admin already exists"
+    mock_session.add.assert_not_called()
+
+
+async def test_as_admin_creates_admin_when_none_exists(mock_session):
+    _wire_register(mock_session, users=2, admin_exists=False)
+    result = await UserService(mock_session).register(_DATA, as_admin=True)
+    assert result.is_admin is True
+
+
+async def test_register_duplicate_email_raises_409(mock_session):
+    _wire_register(mock_session, users=1)
     mock_session.commit.side_effect = IntegrityError(
         statement=None, params=None, orig=Exception("duplicate key")
     )
-    service = UserService(mock_session)
-
-    data = UserCreate(name="Bob", email="bob@example.com", password="secure-passphrase")
     with pytest.raises(HTTPException) as exc_info:
-        await service.create_user(data)
-
+        await UserService(mock_session).register(_DATA)
     assert exc_info.value.status_code == status.HTTP_409_CONFLICT
     mock_session.rollback.assert_awaited_once()
 

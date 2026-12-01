@@ -75,7 +75,10 @@ ignore_errors = true
 pythonpath = "."
 addopts = '-p no:warnings'
 asyncio_default_fixture_loop_scope = 'function'
-asyncio_mode = 'auto' 
+asyncio_mode = 'auto'
+markers = [
+    "db: needs a live Postgres (set TEST_DATABASE_URL); skipped otherwise",
+]
 
 [tool.coverage.run]
 core = "ctrace"

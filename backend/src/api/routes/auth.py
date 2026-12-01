@@ -62,7 +62,7 @@ async def register(
     The plain-text password is hashed by UserService before being stored —
     it is never persisted or returned. Rate-limited to deter signup spam.
     """
-    return await user_service.create_user(data)
+    return await user_service.register(data)
 
 
 @router.post("/login")

@@ -29,7 +29,7 @@ async def create_user(
     creates an account with is_admin=false. This admin-only endpoint exists
     for back-office provisioning; it returns 409 if the email is taken.
     """
-    return await user_service.create_user(data)
+    return await user_service.register(data)
 
 
 @router.get(
