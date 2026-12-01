@@ -116,3 +116,41 @@ export interface ThreadCreate {
 export interface ApiError {
   detail: string | { msg: string; type: string }[]
 }
+
+export type OnboardingStatus = "pending" | "in_progress" | "skipped" | "done"
+export type OnboardingStep = "account" | "providers" | "models" | "assistant" | "summary"
+
+export interface SetupStatus {
+  needs_admin: boolean
+  onboarding_status: OnboardingStatus
+  onboarding_step: OnboardingStep
+  has_models: boolean
+}
+
+export interface CatalogEntryIn {
+  model_id: string
+  display_name: string
+  provider: string
+  description?: string | null
+}
+
+export interface CatalogEntry extends CatalogEntryIn {
+  is_default: boolean
+  already_added: boolean
+}
+
+export type ProviderName = "anthropic" | "openai" | "openrouter" | "ollama" | "fake"
+
+export interface ProviderStatus {
+  provider: ProviderName
+  source: "env" | "db" | "none"
+  masked: string | null
+  base_url: string | null
+  status: "ok" | "undecryptable" | "missing"
+  editable: boolean
+}
+
+export interface ProviderTestResult {
+  ok: boolean
+  error: string | null
+}
