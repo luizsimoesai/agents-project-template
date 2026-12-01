@@ -363,11 +363,12 @@ docker compose -f compose.prod.yml --env-file .env.prod exec -T postgres \
 Restore (replaces all current data):
 
 ```bash
-C="docker compose -f compose.prod.yml --env-file .env.prod"
-$C stop web backend backup
-$C exec -T postgres dropdb -U backend --force backend
-$C exec -T postgres createdb -U backend backend
-gunzip -c backups/backend-YYYY-MM-DD-HHMM.sql.gz | $C exec -T postgres psql -U backend -d backend -v ON_ERROR_STOP=1
+docker compose -f compose.prod.yml --env-file .env.prod stop web backend backup
+docker compose -f compose.prod.yml --env-file .env.prod exec -T postgres dropdb -U backend --force backend
+docker compose -f compose.prod.yml --env-file .env.prod exec -T postgres createdb -U backend backend
+gunzip -c backups/backend-YYYY-MM-DD-HHMM.sql.gz | \
+  docker compose -f compose.prod.yml --env-file .env.prod exec -T postgres \
+  psql -U backend -d backend -v ON_ERROR_STOP=1
 make prod-up
 ```
 
