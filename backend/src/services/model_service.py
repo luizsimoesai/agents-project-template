@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.llm_model import LLMModel
 from src.schemas.llm_model import ModelCreate, ModelRead, ModelUpdate
+from src.schemas.setup import CatalogEntryIn
 
 
 class ModelService:
@@ -96,6 +97,44 @@ class ModelService:
         if data.is_default is True:
             return await self._set_default(model_id)
         return ModelRead.model_validate(m)
+
+    async def apply_models(
+        self, entries: list[CatalogEntryIn], default_model_id: str
+    ) -> list[ModelRead]:
+        """Setup wizard: add the picked models and make one the default.
+
+        Idempotent — model_ids already in the table are left as they are, so
+        going back to this step and saving again changes only the default.
+        """
+        if default_model_id not in {e.model_id for e in entries}:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="The default model must be one of the selected models",
+            )
+        ids = [e.model_id for e in entries]
+        result = await self.session.execute(
+            select(LLMModel).where(LLMModel.model_id.in_(ids))
+        )
+        by_id = {m.model_id: m for m in result.scalars().all()}
+        for entry in entries:
+            if entry.model_id in by_id:
+                continue
+            row = LLMModel(  # type: ignore[call-arg]
+                display_name=entry.display_name,
+                model_id=entry.model_id,
+                provider=entry.provider,
+                description=entry.description,
+                base_url=None,
+                is_active=True,
+                is_default=False,
+            )
+            self.session.add(row)
+            by_id[entry.model_id] = row
+        await self.session.commit()
+        chosen = by_id[default_model_id]
+        await self.session.refresh(chosen)
+        await self._set_default(chosen.id)
+        return await self.list_all_models()
 
     async def delete_model(self, model_id: uuid.UUID) -> None:
         m = await self._fetch_model(model_id)

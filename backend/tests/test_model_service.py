@@ -213,3 +213,53 @@ async def test_delete_default_model_raises_409(mock_session, model_factory):
         await service.delete_model(m.id)
 
     assert exc_info.value.status_code == status.HTTP_409_CONFLICT
+
+
+# ── apply_models (setup wizard) ───────────────────────────────────────────────
+
+
+async def test_apply_models_is_idempotent_and_moves_default(
+    mock_session, model_factory
+):
+    """Existing model_ids are not re-inserted; the default moves to the chosen one."""
+    from src.schemas.setup import CatalogEntryIn  # noqa: PLC0415
+
+    existing = model_factory(model_id="openai:gpt-4o", is_default=True)
+    chosen = model_factory(model_id="openai:gpt-4o-mini")
+    _make_refresh_side_effect(mock_session)
+    lookups = iter(
+        [
+            _make_execute_result([existing]),  # rows already in the table
+            MagicMock(),  # clear defaults
+            MagicMock(),  # set default
+            _make_execute_result([chosen]),  # get_model (inside _set_default)
+            _make_execute_result([existing, chosen]),  # list_all_models
+        ]
+    )
+    mock_session.execute.side_effect = lambda *_a, **_k: next(lookups)
+    entries = [
+        CatalogEntryIn(
+            model_id="openai:gpt-4o", display_name="GPT-4o", provider="openai"
+        ),
+        CatalogEntryIn(
+            model_id="openai:gpt-4o-mini", display_name="GPT-4o mini", provider="openai"
+        ),
+    ]
+    service = ModelService(mock_session)
+    await service.apply_models(entries, "openai:gpt-4o-mini")
+    added = [c.args[0].model_id for c in mock_session.add.call_args_list]
+    assert added == ["openai:gpt-4o-mini"]
+
+
+async def test_apply_models_rejects_default_outside_selection(mock_session):
+    from src.schemas.setup import CatalogEntryIn  # noqa: PLC0415
+
+    entries = [
+        CatalogEntryIn(
+            model_id="openai:gpt-4o", display_name="GPT-4o", provider="openai"
+        )
+    ]
+    with pytest.raises(HTTPException) as exc:
+        await ModelService(mock_session).apply_models(entries, "anthropic:x")
+    assert exc.value.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    mock_session.add.assert_not_called()

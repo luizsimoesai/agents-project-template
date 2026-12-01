@@ -1,3 +1,6 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
@@ -6,10 +9,37 @@ from slowapi.middleware import SlowAPIMiddleware
 from src.api.routes.auth import router as auth_router
 from src.api.routes.models import router as models_router
 from src.api.routes.providers import router as providers_router
+from src.api.routes.setup import router as setup_router
+from src.api.routes.setup import warn_if_unclaimed
 from src.api.routes.users import router as users_router
 from src.core.rate_limit import limiter
+from src.core.settings import settings
 
-app = FastAPI()
+
+async def _count_users() -> int:
+    from aegra_api.core.orm import get_session  # noqa: PLC0415
+    from sqlalchemy import func, select  # noqa: PLC0415
+
+    from src.models.user import User  # noqa: PLC0415
+
+    async for session in get_session():
+        return int(
+            (await session.execute(select(func.count()).select_from(User))).scalar_one()
+        )
+    return 0  # pragma: no cover
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Aegra wraps this lifespan in its own (see merge_lifespans), so the
+    # database is ready here. on_event handlers are rejected by Aegra.
+    await warn_if_unclaimed(
+        is_production=settings.is_production, count_users=_count_users
+    )
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 # Register the shared limiter so @limiter.limit(...) decorators on routes
 # resolve, and install slowapi's middleware + 429 handler.
 app.state.limiter = limiter
@@ -40,3 +70,6 @@ app.include_router(models_router, prefix="/api/v1")
 
 # LLM provider credentials (admin only; writes require current_password).
 app.include_router(providers_router, prefix="/api/v1")
+
+# Browser onboarding: public status, admin-only wizard endpoints.
+app.include_router(setup_router, prefix="/api/v1")
