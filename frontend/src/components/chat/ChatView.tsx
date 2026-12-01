@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { useStream } from "@langchain/langgraph-sdk/react"
 import { toast } from "sonner"
+import { describeRunError } from "@/lib/run-errors"
 import { ChatMessage } from "./ChatMessage"
 import { ChatInput } from "./ChatInput"
 import { useAuthStore } from "@/lib/store/auth"
@@ -97,6 +98,9 @@ export function ChatView({
   // Initialized from thread metadata; falls back to initialModel from URL.
   const [selectedModelId, setSelectedModelId] = useState<string>("")
   const [selectedModelBaseUrl, setSelectedModelBaseUrl] = useState<string | null>(null)
+  // Last failed run, shown above the input until the next message is sent
+  // (a toast alone disappears before people look).
+  const [runError, setRunError] = useState<string | null>(null)
   const modelInitialized = useRef(false)
 
   useEffect(() => {
@@ -142,8 +146,9 @@ export function ChatView({
     messagesKey: "messages",
     onError: (err: unknown) => {
       if (!useAuthStore.getState().accessToken) return
-      const message = err instanceof Error ? err.message : "Connection lost"
-      toast.error("Streaming error: " + message)
+      const message = describeRunError(err)
+      setRunError(message)
+      toast.error(message)
     },
   })
 
@@ -190,6 +195,7 @@ export function ChatView({
   }, [messages, historicMessages])
 
   function handleSubmit(content: string) {
+    setRunError(null)
     submit(
       { messages: [{ role: "human", content }] },
       selectedModelId
@@ -262,6 +268,11 @@ export function ChatView({
         <div ref={bottomRef} />
       </div>
 
+      {runError && (
+        <p role="alert" className="mx-auto w-full max-w-3xl px-4 pb-2 text-sm text-destructive">
+          {runError}
+        </p>
+      )}
       <ChatInput
         onSubmit={handleSubmit}
         onStop={stop}
