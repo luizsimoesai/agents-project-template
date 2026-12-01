@@ -1,13 +1,12 @@
-import base64
-import binascii
 import os
 from typing import Literal, Self
 
 from pydantic import SecretStr, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from src.core.crypto import InvalidMasterKeyError, load_master_key
+
 _MIN_JWT_SECRET_LEN = 32
-_MASTER_KEY_BYTES = 32
 
 EnvMode = Literal["LOCAL", "DEVELOPMENT", "PRODUCTION", "TEST"]
 
@@ -16,10 +15,10 @@ def _is_valid_master_key(value: SecretStr | None) -> bool:
     if value is None:
         return False
     try:
-        raw = base64.b64decode(value.get_secret_value(), validate=True)
-    except (binascii.Error, ValueError):
+        load_master_key(value.get_secret_value())
+    except InvalidMasterKeyError:
         return False
-    return len(raw) == _MASTER_KEY_BYTES
+    return True
 
 
 class Settings(BaseSettings):
