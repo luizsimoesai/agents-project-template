@@ -38,3 +38,9 @@ def test_provider_credentials_in_metadata() -> None:
         "updated_at",
     }
     assert [c.name for c in table.primary_key] == ["provider"]
+
+
+def test_app_settings_migration_follows_provider_credentials() -> None:
+    rev = _script().get_revision("e5b2f8a1c6d3")
+    assert rev is not None
+    assert rev.down_revision == "d1a7c3e9f2b4"

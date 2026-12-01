@@ -12,6 +12,7 @@ from src.core.settings import settings
 from src.models.user import table_registry
 from src.models.llm_model import LLMModel as _LLMModel  # noqa: F401 — registers table in metadata
 from src.models.provider_credential import ProviderCredential as _ProviderCredential  # noqa: F401
+from src.models.app_settings import AppSettings as _AppSettings  # noqa: F401
 
 
 config = context.config
