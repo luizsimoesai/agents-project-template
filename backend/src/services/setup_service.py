@@ -42,8 +42,8 @@ class SetupService:
         ).first() is not None
         return SetupStatus(
             needs_admin=users == 0,
-            onboarding_status=row.onboarding_status,  # type: ignore[arg-type]
-            onboarding_step=row.onboarding_step,  # type: ignore[arg-type]
+            onboarding_status=row.onboarding_status,
+            onboarding_step=row.onboarding_step,
             has_models=has_models,
         )
 
