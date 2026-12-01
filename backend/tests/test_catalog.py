@@ -124,3 +124,12 @@ def test_shipped_catalogue_is_valid() -> None:
     seeds = load_seed_catalogue(catalogue_path("LOCAL"))
     assert seeds
     assert sum(1 for m in seeds if m.get("is_default")) == 1
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "openai", "openrouter"])
+def test_shipped_catalogue_has_models_for_every_key_provider(provider: str) -> None:
+    # Each provider the wizard accepts a key for must lead to at least one
+    # model, or the Models step is a dead end (Ollama lists its own).
+    shipped = Path(__file__).resolve().parents[1] / "seeds" / "models.yaml"
+    entries = filter_seeds_by_providers(load_seed_catalogue(shipped), {provider})
+    assert entries, provider
