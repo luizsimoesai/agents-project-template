@@ -323,3 +323,78 @@ async def test_delete_user_not_found_raises_404(mock_session):
         await service.delete_user(uuid.uuid4())
 
     assert exc_info.value.status_code == status.HTTP_404_NOT_FOUND
+
+
+# ── last-admin guard (set_role / deactivate / delete) ────────────────────────
+
+
+def _wire_guard(mock_session, user, other_admins: int) -> list[str]:  # type: ignore[no-untyped-def]
+    executed: list[str] = []
+
+    async def execute(stmt, *args, **kwargs):  # type: ignore[no-untyped-def]
+        sql = str(stmt).lower()
+        executed.append(sql)
+        if "pg_advisory_xact_lock" in sql:
+            return _scalar(None)
+        if "count(" in sql:
+            return _scalar(other_admins)
+        return _make_execute_result([user])
+
+    mock_session.execute.side_effect = execute
+    _make_refresh_side_effect(mock_session)
+    return executed
+
+
+LAST_ADMIN = "At least one admin is required"
+
+
+async def test_demote_last_admin_409(mock_session, user_factory):
+    admin = user_factory(is_admin=True)
+    executed = _wire_guard(mock_session, admin, other_admins=0)
+    with pytest.raises(HTTPException) as exc:
+        await UserService(mock_session).set_role(admin.id, is_admin=False)
+    assert exc.value.status_code == status.HTTP_409_CONFLICT
+    assert exc.value.detail == LAST_ADMIN
+    assert admin.is_admin is True
+    assert any("pg_advisory_xact_lock" in s for s in executed)
+    mock_session.commit.assert_not_awaited()
+
+
+async def test_self_demote_with_another_admin_ok(mock_session, user_factory):
+    admin = user_factory(is_admin=True)
+    _wire_guard(mock_session, admin, other_admins=1)
+    result = await UserService(mock_session).set_role(admin.id, is_admin=False)
+    assert result.is_admin is False
+
+
+async def test_promote_skips_guard(mock_session, user_factory):
+    user = user_factory(is_admin=False)
+    executed = _wire_guard(mock_session, user, other_admins=0)
+    result = await UserService(mock_session).set_role(user.id, is_admin=True)
+    assert result.is_admin is True
+    assert not any("count(" in s for s in executed)
+
+
+async def test_deactivate_last_admin_409(mock_session, user_factory):
+    admin = user_factory(is_admin=True)
+    _wire_guard(mock_session, admin, other_admins=0)
+    with pytest.raises(HTTPException) as exc:
+        await UserService(mock_session).set_user_active(admin.id, False)
+    assert exc.value.detail == LAST_ADMIN
+    assert admin.is_active is True
+
+
+async def test_delete_last_admin_409(mock_session, user_factory):
+    admin = user_factory(is_admin=True)
+    _wire_guard(mock_session, admin, other_admins=0)
+    with pytest.raises(HTTPException) as exc:
+        await UserService(mock_session).delete_user(admin.id)
+    assert exc.value.detail == LAST_ADMIN
+    mock_session.delete.assert_not_awaited()
+
+
+async def test_deactivating_inactive_admin_skips_guard(mock_session, user_factory):
+    admin = user_factory(is_admin=True, is_active=False)
+    executed = _wire_guard(mock_session, admin, other_admins=0)
+    await UserService(mock_session).set_user_active(admin.id, False)
+    assert not any("count(" in s for s in executed)

@@ -14,8 +14,10 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
-  useUsers, useActivateUser, useDeactivateUser, useDeleteUser,
+  useUsers, useActivateUser, useDeactivateUser, useDeleteUser, useSetUserRole,
 } from "@/lib/hooks/useUsers"
+import { ConfirmPasswordDialog } from "@/components/auth/ConfirmPasswordDialog"
+import type { UserRead } from "@/lib/types"
 import { useAuthStore } from "@/lib/store/auth"
 
 type StatusFilter = "all" | "active" | "inactive"
@@ -29,6 +31,8 @@ export function AdminUserTable() {
   const activateUser = useActivateUser()
   const deactivateUser = useDeactivateUser()
   const deleteUser = useDeleteUser()
+  const setRole = useSetUserRole()
+  const [roleTarget, setRoleTarget] = useState<UserRead | null>(null)
 
   const filtered = (users ?? [])
     .filter((u) => {
@@ -63,8 +67,25 @@ export function AdminUserTable() {
     }
   }
 
+  async function confirmRole(password: string) {
+    if (!roleTarget) return
+    const isAdmin = !roleTarget.is_admin
+    await setRole.mutateAsync({ id: roleTarget.id, isAdmin, currentPassword: password })
+    toast.success(isAdmin ? "User is now an admin" : "Admin role removed")
+  }
+
   return (
     <div className="space-y-4">
+      <ConfirmPasswordDialog
+        open={roleTarget !== null}
+        onOpenChange={(open) => !open && setRoleTarget(null)}
+        onConfirm={confirmRole}
+        description={
+          roleTarget
+            ? `Enter your password to ${roleTarget.is_admin ? "remove admin from" : "make admin"} ${roleTarget.email}.`
+            : undefined
+        }
+      />
       {/* Filters */}
       <div className="flex gap-2 items-center flex-wrap">
         <Input
@@ -96,7 +117,7 @@ export function AdminUserTable() {
               <TableHead className="font-mono text-xs">email</TableHead>
               <TableHead className="font-mono text-xs">status</TableHead>
               <TableHead className="font-mono text-xs">created at</TableHead>
-              <TableHead className="font-mono text-xs w-[80px]">actions</TableHead>
+              <TableHead className="font-mono text-xs w-[160px]">actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -129,7 +150,15 @@ export function AdminUserTable() {
                     <TableCell className="font-mono text-xs text-muted-foreground">
                       {new Date(u.created_at).toLocaleDateString("en-US")}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="flex items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 font-mono text-xs"
+                        onClick={() => setRoleTarget(u)}
+                      >
+                        {u.is_admin ? "Remove admin" : "Make admin"}
+                      </Button>
                       <AlertDialog>
                         <AlertDialogTrigger
                           render={
@@ -141,7 +170,8 @@ export function AdminUserTable() {
                             />
                           }
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={12} aria-hidden />
+                          <span className="sr-only">Delete user</span>
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                           <AlertDialogHeader>

@@ -49,3 +49,16 @@ export async function deleteUser(id: string): Promise<void> {
   const res = await apiClient(`/api/v1/users/${id}`, { method: "DELETE" })
   if (!res.ok) return throwOnError(res, "Failed to delete user")
 }
+
+export async function setUserRole(
+  id: string,
+  isAdmin: boolean,
+  currentPassword: string,
+): Promise<UserRead> {
+  const res = await apiClient(`/api/v1/users/${id}/role`, {
+    method: "PATCH",
+    body: JSON.stringify({ is_admin: isAdmin, current_password: currentPassword }),
+  })
+  if (!res.ok) return throwOnError(res, "Failed to change the role")
+  return res.json()
+}

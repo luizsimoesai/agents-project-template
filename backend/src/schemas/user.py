@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, field_validator
 
 from src.schemas.password import validate_password
+from src.schemas.provider import PasswordConfirmed
 
 
 class UserCreate(BaseModel):
@@ -31,3 +32,9 @@ class UserRead(BaseModel):
 class UserUpdate(BaseModel):
     name: str | None = None
     email: EmailStr | None = None
+
+
+class RoleUpdate(PasswordConfirmed):
+    """Promote or demote a user; requires the caller's current password."""
+
+    is_admin: bool

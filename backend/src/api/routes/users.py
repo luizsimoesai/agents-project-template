@@ -1,10 +1,12 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 
+from src.api.deps import PasswordVerifier, get_password_verifier
+from src.core.rate_limit import limiter
 from src.core.security import get_current_admin, get_current_user
-from src.schemas.user import UserCreate, UserRead, UserUpdate
+from src.schemas.user import RoleUpdate, UserCreate, UserRead, UserUpdate
 from src.services.user_service import UserService, get_user_service
 
 router = APIRouter(
@@ -81,6 +83,24 @@ async def update_user(
     Returns 404 if the user does not exist, 409 if the new email is taken.
     """
     return await user_service.update_user(user_id, data)
+
+
+@router.patch("/{user_id}/role")
+@limiter.limit("5/minute")
+async def set_role(  # noqa: PLR0913 — FastAPI dependencies
+    request: Request,
+    user_id: uuid.UUID,
+    data: RoleUpdate,
+    admin: Annotated[UserRead, Depends(get_current_admin)],
+    user_service: Annotated[UserService, Depends(get_user_service)],
+    verifier: Annotated[PasswordVerifier, Depends(get_password_verifier)],
+) -> UserRead:
+    """Promote or demote a user. Admin only; requires current_password.
+
+    Returns 409 when demoting the last active admin (including yourself).
+    """
+    await verifier.verify(admin.id, data.current_password)
+    return await user_service.set_role(user_id, is_admin=data.is_admin)
 
 
 @router.patch(

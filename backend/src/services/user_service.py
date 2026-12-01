@@ -135,13 +135,55 @@ class UserService:
             ) from err
         return UserRead.model_validate(user)
 
+    async def _assert_not_last_admin(self, user: User) -> None:
+        """409 if removing ``user``'s admin power would leave no active admin.
+
+        Runs under the same advisory lock as first-admin registration, so two
+        admins demoting each other at once cannot both succeed.
+        """
+        if not (user.is_admin and user.is_active):
+            return
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(FIRST_ADMIN_LOCK_ID))
+        )
+        others = (
+            await self.session.execute(
+                select(func.count())
+                .select_from(User)
+                .where(
+                    User.is_admin.is_(True),
+                    User.is_active.is_(True),
+                    User.id != user.id,
+                )
+            )
+        ).scalar_one()
+        if others == 0:
+            await self.session.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="At least one admin is required",
+            )
+
+    async def set_role(self, user_id: uuid.UUID, *, is_admin: bool) -> UserRead:
+        """Promote or demote a user. Demoting the last active admin is a 409."""
+        user = await self._fetch_user(user_id)
+        if not is_admin:
+            await self._assert_not_last_admin(user)
+        user.is_admin = is_admin
+        await self.session.commit()
+        await self.session.refresh(user)
+        return UserRead.model_validate(user)
+
     async def set_user_active(self, user_id: uuid.UUID, is_active: bool) -> UserRead:
         """Toggle the is_active flag for a user.
 
         Called by the activate and deactivate admin endpoints.
-        Raises 404 if the user does not exist.
+        Raises 404 if the user does not exist, 409 when deactivating the last
+        active admin.
         """
         user = await self._fetch_user(user_id)
+        if not is_active:
+            await self._assert_not_last_admin(user)
         user.is_active = is_active
         await self.session.commit()
         await self.session.refresh(user)
@@ -150,9 +192,10 @@ class UserService:
     async def delete_user(self, user_id: uuid.UUID) -> None:
         """Delete a user by primary key.
 
-        Raises 404 if the user does not exist.
+        Raises 404 if the user does not exist, 409 for the last active admin.
         """
         user = await self._fetch_user(user_id)
+        await self._assert_not_last_admin(user)
         await self.session.delete(user)
         await self.session.commit()
 
