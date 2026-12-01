@@ -28,7 +28,11 @@ export function renderSetup(
   status?: SetupStatus,
   { gate = false }: { gate?: boolean } = {},
 ) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // staleTime: Infinity — the seeded status must not be refetched from the
+  // network (a dev server on :2026 would answer). Invalidation still refetches.
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  })
   if (status) client.setQueryData(SETUP_STATUS_KEY, status)
   const children = [
     { path: "/setup", element: ui },
