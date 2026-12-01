@@ -42,7 +42,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=builder /app/.venv /app/.venv
 COPY src/ ./src/
-COPY aegra.json .
+COPY aegra.json alembic.ini ./
+COPY migrations/ ./migrations/
+COPY seeds/ ./seeds/
+COPY --chmod=755 docker-entrypoint.sh ./
 
 ENV PATH="/app/.venv/bin:$PATH"
 
@@ -50,4 +53,7 @@ EXPOSE 2026
 
 USER app
 
-CMD ["aegra", "serve"]
+# serve: generate the config (CORS from PUBLIC_URL/CORS_ORIGINS), run this
+# project's migrations, then start Aegra (which runs its own).
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
+CMD ["serve"]

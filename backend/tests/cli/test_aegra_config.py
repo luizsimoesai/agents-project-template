@@ -3,7 +3,9 @@
 import json
 from pathlib import Path
 
-from src.cli.aegra_config import write_config
+import pytest
+
+from src.cli.aegra_config import cors_origins_from_env, main, write_config
 
 BACKEND = Path(__file__).resolve().parents[2]
 
@@ -58,3 +60,40 @@ def test_main_writes_config_with_comma_separated_origins(tmp_path: Path) -> None
     assert code == 0
     cors = json.loads(dest.read_text())["http"]["cors"]
     assert cors["allow_origins"] == ["http://127.0.0.1:3100", "https://b.example"]
+
+
+def test_cors_origins_combine_dedupe_and_strip() -> None:
+    assert cors_origins_from_env(
+        "https://agents.example.com/",
+        " https://agents.example.com, https://admin.example.com/ ,,",
+    ) == ["https://agents.example.com", "https://admin.example.com"]
+    assert cors_origins_from_env("", "") == []
+
+
+def test_main_reads_origins_and_paths_from_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "generated.json"
+    monkeypatch.setenv("PUBLIC_URL", "https://agents.example.com")
+    monkeypatch.setenv("CORS_ORIGINS", "https://other.example.com")
+    monkeypatch.setenv("AEGRA_SOURCE_CONFIG", str(BACKEND / "aegra.json"))
+    monkeypatch.setenv("AEGRA_GENERATED_CONFIG", str(out))
+    assert main([]) == 0
+    cfg = json.loads(out.read_text())
+    assert cfg["http"]["cors"]["allow_origins"] == [
+        "https://agents.example.com",
+        "https://other.example.com",
+    ]
+    assert cfg["http"]["cors"]["allow_credentials"] is True
+
+
+def test_main_without_any_origin_fails_readably(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("PUBLIC_URL", raising=False)
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+    monkeypatch.setenv("AEGRA_GENERATED_CONFIG", str(tmp_path / "g.json"))
+    assert main([]) == 2  # noqa: PLR2004
+    assert "Set PUBLIC_URL" in capsys.readouterr().err

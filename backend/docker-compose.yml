@@ -34,8 +34,8 @@ services:
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required (run make setup)}
       - POSTGRES_HOST=postgres
       - POSTGRES_DB=${POSTGRES_DB:-backend}
-      - AEGRA_CONFIG=aegra.json
-      - AUTH_TYPE=${AUTH_TYPE:-noop}
+      - AUTH_TYPE=${AUTH_TYPE:-custom}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
       - PORT=${PORT:-2026}
       - HOST=0.0.0.0  # inside the container; the host side is bound to 127.0.0.1 above
     depends_on:
