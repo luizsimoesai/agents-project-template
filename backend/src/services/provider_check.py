@@ -7,9 +7,15 @@ since they may echo the key back.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import httpx
 
+from src.core.url_guard import UnsafeURLError, guard_model_url
 from src.schemas.provider import ProviderTestResult
+
+if TYPE_CHECKING:
+    from src.core.settings import Settings
 
 TIMEOUT_SECONDS = 5.0
 _AUTH_FAILURES = {401, 403}
@@ -46,13 +52,14 @@ async def _get(
     return await client.get(url, headers=headers, timeout=TIMEOUT_SECONDS)
 
 
-async def check(  # noqa: PLR0911, PLR0912 — one flat branch per outcome
+async def check(  # noqa: PLR0911, PLR0912, PLR0913 — one flat branch per outcome
     provider: str,
     *,
     api_key: str | None = None,
     base_url: str | None = None,
     model: str | None = None,
     client: httpx.AsyncClient | None = None,
+    settings: Settings | None = None,
 ) -> ProviderTestResult:
     if provider == "fake":
         ok = bool(api_key and api_key.startswith("fake-valid-"))
@@ -61,6 +68,14 @@ async def check(  # noqa: PLR0911, PLR0912 — one flat branch per outcome
     if provider == "ollama":
         if not base_url:
             return _fail("Enter the server URL to test")
+        if settings is None:
+            from src.core.settings import settings as app_settings  # noqa: PLC0415
+
+            settings = app_settings
+        try:
+            guard_model_url(base_url, settings)
+        except UnsafeURLError as err:
+            return _fail(str(err))
         url = f"{base_url.rstrip('/')}/api/tags"
         headers: dict[str, str] = {}
     else:

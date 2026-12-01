@@ -6,14 +6,29 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.settings import Settings
+from src.core.settings import settings as default_settings
+from src.core.url_guard import UnsafeURLError, guard_model_url
 from src.models.llm_model import LLMModel
 from src.schemas.llm_model import ModelCreate, ModelRead, ModelUpdate
 from src.schemas.setup import CatalogEntryIn
 
 
+def _guard(url: str | None, settings: Settings) -> None:
+    try:
+        guard_model_url(url, settings)
+    except UnsafeURLError as err:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(err)
+        ) from err
+
+
 class ModelService:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(
+        self, session: AsyncSession, *, settings: Settings = default_settings
+    ) -> None:
         self.session = session
+        self._settings = settings
 
     async def _fetch_model(self, model_id: uuid.UUID) -> LLMModel:
         result = await self.session.execute(
@@ -49,6 +64,7 @@ class ModelService:
         return read.model_copy(update={"is_default": True})
 
     async def create_model(self, data: ModelCreate) -> ModelRead:
+        _guard(data.base_url, self._settings)
         m = LLMModel(  # type: ignore[call-arg]
             display_name=data.display_name,
             model_id=data.model_id,
@@ -86,6 +102,7 @@ class ModelService:
         return [ModelRead.model_validate(m) for m in result.scalars().all()]
 
     async def update_model(self, model_id: uuid.UUID, data: ModelUpdate) -> ModelRead:
+        _guard(data.base_url, self._settings)
         m = await self._fetch_model(model_id)
         # exclude_unset → unsent fields keep their current value; nullable
         # fields can be cleared by passing an explicit ``null``.

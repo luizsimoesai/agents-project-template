@@ -32,6 +32,7 @@ from src.core.crypto import (
     provider_aad,
 )
 from src.core.settings import Settings, settings
+from src.core.url_guard import UnsafeURLError, guard_model_url
 from src.models.provider_credential import (
     PROVIDERS,
     TEST_PROVIDERS,
@@ -213,6 +214,12 @@ class CredentialService:
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT, "Server URL is required"
                 )
+            try:
+                guard_model_url(url, self._settings)
+            except UnsafeURLError as err:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, str(err)
+                ) from err
         else:
             if not key:
                 raise HTTPException(

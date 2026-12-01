@@ -14,6 +14,8 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, SystemMessage
 from sqlalchemy import select
 
+from src.core.settings import settings
+from src.core.url_guard import guard_model_url
 from src.models.llm_model import LLMModel
 from src.services.credential_service import (
     CredentialService,
@@ -103,6 +105,8 @@ def _load(cfg: ModelConfig) -> BaseChatModel:
     if cached is not None:
         _model_cache.move_to_end(key)
         return cached
+    # Checked on a cache miss only: the URL is fixed for a cached entry.
+    guard_model_url(cfg.base_url, settings)
     kwargs: dict[str, Any] = {}
     if cfg.base_url:
         kwargs["base_url"] = cfg.base_url
