@@ -23,6 +23,14 @@ function stubBackend(refresh: () => Promise<Response>) {
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
+      if (url.endsWith("/setup/status")) {
+        return json({
+          needs_admin: false,
+          onboarding_status: "done",
+          onboarding_step: "summary",
+          has_models: true,
+        })
+      }
       if (url.endsWith("/auth/refresh")) return refresh()
       if (url.endsWith("/auth/logout")) return new Response(null, { status: 204 })
       if (url.endsWith("/auth/me")) return json(user)
