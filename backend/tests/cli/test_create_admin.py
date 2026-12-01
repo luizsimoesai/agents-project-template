@@ -27,7 +27,7 @@ def _factory(admin_exists: bool) -> Any:
         async def __aexit__(self, *_: object) -> None:
             return None
 
-    return lambda: _Ctx()
+    return _Ctx
 
 
 def _user(email: str) -> UserRead:
