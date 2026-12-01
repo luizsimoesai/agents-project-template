@@ -96,6 +96,7 @@ export function ChatInput({
               variant="ghost"
               size="icon"
               onClick={onStop}
+              aria-label="Stop"
               className="h-8 w-8 shrink-0 rounded-lg border border-destructive/40 text-destructive hover:bg-destructive/10"
             >
               <Square size={12} />
@@ -103,6 +104,7 @@ export function ChatInput({
           ) : (
             <Button
               onClick={handleSend}
+              aria-label="Send message"
               disabled={!value.trim() || disabled || noModels}
               size="icon"
               className="h-8 w-8 shrink-0 rounded-lg"

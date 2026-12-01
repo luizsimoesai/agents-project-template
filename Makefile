@@ -19,7 +19,7 @@ export PROD_ENV
 PROD := docker compose -f compose.prod.yml --env-file $(PROD_ENV)
 
 .PHONY: help setup dev dev-back dev-front dev-open db-up db-down migrate migration \
-	test lint format check e2e build reset-db create-admin clean \
+	test lint format check e2e screenshots build reset-db create-admin clean \
 	prod-up prod-down prod-logs prod-create-admin
 
 help: ## Show this list of commands
@@ -114,6 +114,12 @@ e2e: ## Browser tests in an isolated stack (own Postgres :55432, API :2126, web 
 	@$(FRONT) npx playwright install chromium
 	@scripts/e2e-up.sh db
 	@$(FRONT) npx playwright test
+
+screenshots: ## Regenerate README screenshots (isolated E2E stack + a local Ollama chat model)
+	@scripts/require.sh docker uv node npm
+	@$(FRONT) npx playwright install chromium
+	@scripts/e2e-up.sh db
+	@$(FRONT) SCREENSHOTS=1 npx playwright test screenshots.spec.ts
 
 build: ## Build the frontend into frontend/dist
 	@$(FRONT) npm run build

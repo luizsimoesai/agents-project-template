@@ -184,7 +184,7 @@ export function ModelForm({ open, onClose, model }: ModelFormProps) {
             <Label className="font-mono text-xs">base_url</Label>
             <Input
               {...register("base_url")}
-              placeholder="https://litellm.empresa.com/v1"
+              placeholder="https://litellm.example.com/v1"
               className="font-mono text-sm"
             />
             {errors.base_url && (
