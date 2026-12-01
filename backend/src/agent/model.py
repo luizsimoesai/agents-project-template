@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from collections import OrderedDict
 from collections.abc import Callable
@@ -33,8 +34,11 @@ class Context:
     ] = field(
         default="",
     )
+    # Accepted for compatibility with older clients and threads, but ignored:
+    # base URLs come only from admin data (see resolve_model_config).
     model_base_url: Annotated[
-        str | None, {"description": "Optional base URL for Ollama or proxy servers."}
+        str | None,
+        {"description": "Ignored. Base URLs come from the model catalogue."},
     ] = field(default=None)
     # Per-assistant discriminator written by the create form to bypass Aegra's
     # UNIQUE (user_id, graph_id, config) index. Read nowhere at runtime — only
@@ -86,13 +90,24 @@ class ModelConfig(NamedTuple):
     revision: int
 
 
+class ModelNotAvailableError(Exception):
+    def __init__(self, model_id: str) -> None:
+        super().__init__(
+            f"Model '{model_id}' is not available. "
+            "An admin can add it in Admin → Models."
+        )
+
+
 _CACHE_SIZE = 32
-# Keyed by (provider, model, base_url, source, revision) — never by the raw
-# key. Saving a new key bumps the credential's revision, so the next call
-# builds a fresh client without restarting the backend.
-_model_cache: OrderedDict[tuple[str, str, str | None, str, int], BaseChatModel] = (
-    OrderedDict()
-)
+# Keyed by (provider, model, base_url, source, revision, key fingerprint) —
+# never by the raw key. Saving a new key bumps the revision; the fingerprint
+# also covers a delete + re-add, which restarts the revision at 1.
+_CacheKey = tuple[str, str, str | None, str, int, str]
+_model_cache: OrderedDict[_CacheKey, BaseChatModel] = OrderedDict()
+
+
+def _fingerprint(api_key: str | None) -> str:
+    return hashlib.sha256(api_key.encode()).hexdigest()[:16] if api_key else ""
 
 
 def clear_model_cache() -> None:
@@ -100,7 +115,14 @@ def clear_model_cache() -> None:
 
 
 def _load(cfg: ModelConfig) -> BaseChatModel:
-    key = (cfg.provider, cfg.model, cfg.base_url, cfg.source.value, cfg.revision)
+    key = (
+        cfg.provider,
+        cfg.model,
+        cfg.base_url,
+        cfg.source.value,
+        cfg.revision,
+        _fingerprint(cfg.api_key),
+    )
     cached = _model_cache.get(key)
     if cached is not None:
         _model_cache.move_to_end(key)
@@ -133,8 +155,9 @@ def _load(cfg: ModelConfig) -> BaseChatModel:
 
 async def _lookup(
     provider: str, model_id: str
-) -> tuple[ResolvedCredential, str | None]:
-    """Resolve the provider credential and the catalogue base URL in one session.
+) -> tuple[ResolvedCredential, str | None, bool]:
+    """Resolve the provider credential and the model's active catalogue entry
+    (its base URL, and whether it is listed) in one session.
 
     Aegra runs graphs outside FastAPI's dependency injection, so we iterate
     the get_session generator directly (same pattern as src/auth/jwt.py).
@@ -143,30 +166,35 @@ async def _lookup(
 
     async for session in get_session():
         credential = await CredentialService(session).resolve(provider)
-        row = await session.execute(
-            select(LLMModel.base_url).where(LLMModel.model_id == model_id).limit(1)
+        result = await session.execute(
+            select(LLMModel.base_url)
+            .where(LLMModel.model_id == model_id, LLMModel.is_active.is_(True))
+            .limit(1)
         )
-        return credential, row.scalar_one_or_none()
+        row = result.first()
+        return credential, (row[0] if row else None), row is not None
     raise RuntimeError("No database session available")  # pragma: no cover
 
 
 async def resolve_model_config(ctx: Context) -> ModelConfig:
     """Build the ModelConfig for ``ctx``.
 
-    Base URL precedence: the assistant's ``model_base_url`` > the catalogue
-    entry's ``base_url`` > the provider's base URL (Ollama) > ``MODEL_BASE_URL``.
+    Runs use the provider keys an admin configured, so everything that decides
+    where a key is sent, and which model it pays for, comes from admin data:
+    - the model must be active in the catalogue, or be the operator's MODEL;
+    - base URL: the catalogue entry's ``base_url`` > the provider's base URL
+      (Ollama) > ``MODEL_BASE_URL``. ``ctx.model_base_url`` is client input
+      and is ignored, or any user could send the stored key to their server.
     Raises the credential service's readable errors when a key is missing or
-    cannot be decrypted.
+    cannot be decrypted, and ModelNotAvailableError for other models.
     """
     parts = _split_provider(ctx.model)
     provider, model = parts if parts is not None else ("", ctx.model)
-    credential, catalogue_url = await _lookup(provider, ctx.model)
+    credential, catalogue_url, listed = await _lookup(provider, ctx.model)
+    if not listed and ctx.model != os.environ.get("MODEL", "").strip():
+        raise ModelNotAvailableError(ctx.model)
     base_url = (
-        ctx.model_base_url
-        or catalogue_url
-        or credential.base_url
-        or os.environ.get("MODEL_BASE_URL")
-        or None
+        catalogue_url or credential.base_url or os.environ.get("MODEL_BASE_URL") or None
     )
     return ModelConfig(
         provider=provider,

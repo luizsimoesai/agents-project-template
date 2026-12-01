@@ -54,7 +54,7 @@ JWT-based dual-layer auth:
 
 **Refresh single-flight**: `tryRefresh()` in `client.ts` dedupes concurrent 401s via a module-level promise. `apiClient` also short-circuits — if the store token already differs from the one we sent, it retries with the new token without calling `/refresh` at all.
 
-**Rate limiting** (`src/core/rate_limit.py` via [slowapi](https://github.com/laurents/slowapi)): `/auth/login` 5/min, `/auth/register` 3/min, `/auth/refresh` 10/min, keyed by IP. In-memory backend — for multi-instance deployments configure a Redis storage URI. Disabled in tests via `RATE_LIMIT_ENABLED=false` (set in `conftest.py`).
+**Rate limiting** (`src/core/rate_limit.py` via [slowapi](https://github.com/laurents/slowapi)): `/auth/login` 5/min, `/auth/register` 3/min, `/auth/refresh` 10/min, keyed by IP. Behind Caddy, `compose.prod.yml` sets `FORWARDED_ALLOW_IPS=*` so uvicorn takes the client IP from `X-Forwarded-For`. In-memory backend — for multi-instance deployments configure a Redis storage URI. Disabled in tests via `RATE_LIMIT_ENABLED=false` (set in `conftest.py`).
 
 **First account becomes admin**: `UserService.register(data, *, as_admin=False)` is the only creation path. Under `pg_advisory_xact_lock(FIRST_ADMIN_LOCK_ID)` (`src/core/locks.py`) it counts users; the first one is admin, later sign-ups are regular users. `POST /api/v1/users` (admin only) and `make create-admin` go through the same method. Admins change roles with `PATCH /users/{id}/role` (requires `current_password`); `_assert_not_last_admin` keeps at least one admin (also on deactivate/delete). SQL promotion is the recovery path (README → Recovery).
 
@@ -74,7 +74,7 @@ JWT-based dual-layer auth:
 ### Provider credentials
 
 - `src/services/credential_service.py`: an environment variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `OLLAMA_BASE_URL`) wins over the DB and makes the provider read-only in the UI. DB keys are encrypted with AES-256-GCM (`src/core/crypto.py`, key version byte + nonce, provider name as AAD) using `SECRETS_ENCRYPTION_KEY`. Only masked values (`sk-…a1b2`) leave the server; logs carry names and user ids, never values.
-- Each saved credential has a `revision`; `src/agent/model.py` caches built models keyed by `(provider, model, base_url, source, revision)`, so a changed key takes effect on the next call.
+- Each saved credential has a `revision`; `src/agent/model.py` caches built models keyed by `(provider, model, base_url, source, revision, key fingerprint)`, so a changed key takes effect on the next call, also after delete + re-add (which restarts the revision).
 - "Test connection" (`src/services/provider_check.py`) runs server-side with fixed error strings.
 - `src/core/url_guard.py` rejects model/provider URLs that resolve to private, loopback, link-local or otherwise non-global addresses when `ENV_MODE=PRODUCTION` (unless `ALLOW_PRIVATE_MODEL_URLS=true`).
 - The `fake` provider (`src/agent/fake_model.py`, reply `Hello from the fake model.`) exists only with `ENV_MODE=TEST` + `FAKE_LLM_ENABLED=true`, for E2E.
@@ -90,8 +90,8 @@ Two graphs are registered in `aegra.json`:
 - **`deep_agent`** (`src/agent/deep_agent/graph.py`): `create_deep_agent` with planning + sub-agent tools (`src/agent/deep_agent/tools.py`).
 
 Shared runtime model selection (`src/agent/model.py`):
-- **`Context`** dataclass — injected at runtime; holds `model` (e.g. `"anthropic:claude-sonnet-4-6"` or `"ollama/llama3:8b"`) and optional `model_base_url`. The default model comes from `MODEL`. Assistants store their model in `context.model` — Aegra rejects `config.configurable` and `context` sent together.
-- **`resolve_model_config(ctx)`** — returns a `ModelConfig` (provider, model, api_key, base_url, source, revision): the credential from `CredentialService`, and the base URL with precedence context > catalogue > credential > `MODEL_BASE_URL`.
+- **`Context`** dataclass — injected at runtime; holds `model` (e.g. `"anthropic:claude-sonnet-4-6"` or `"ollama/llama3:8b"`). `model_base_url` is still accepted but ignored: it is client input, and honouring it would send the stored key to any URL a user picks. The default model comes from `MODEL`. Assistants store their model in `context.model` — Aegra rejects `config.configurable` and `context` sent together.
+- **`resolve_model_config(ctx)`** — returns a `ModelConfig` (provider, model, api_key, base_url, source, revision): the credential from `CredentialService`, and the base URL with precedence catalogue > credential > `MODEL_BASE_URL`. A model that is not active in the catalogue (and is not `MODEL`) raises `ModelNotAvailableError`. The chat shows these errors readably (`frontend/src/lib/run-errors.ts`; Aegra streams only `<Type>: execution failed`).
 - **`configurable_model`** — `@wrap_model_call` middleware (async only). It resolves the config, builds (or fetches from the cache) the `BaseChatModel`, and `request.override(model=...)` swaps it in. Both graphs pass `middleware=[configurable_model]`, so the static `model=` argument is effectively a placeholder — the middleware is the source of truth.
 - **`_split_provider`** — parses both `provider/model` and `provider:model` (first separator wins; `ollama/llama3:8b` keeps `:8b` as part of the model name).
 - **`_load(cfg)`** — `init_chat_model(...)` results in an LRU of 32 keyed by the full `ModelConfig` (see Provider credentials); `clear_model_cache()` empties it.

@@ -9,6 +9,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from src.agent.model import (
     Context,
     ModelConfig,
+    ModelNotAvailableError,
     _load,
     _model_cache,
     _split_provider,
@@ -134,14 +135,31 @@ class TestLoad:
 
 
 def _lookup_returning(
-    credential: ResolvedCredential | Exception, catalogue_url: str | None = None
+    credential: ResolvedCredential | Exception,
+    catalogue_url: str | None = None,
+    *,
+    listed: bool = True,
 ):
     async def fake(_provider: str, _model_id: str):
         if isinstance(credential, Exception):
             raise credential
-        return credential, catalogue_url
+        return credential, catalogue_url, listed
 
     return fake
+
+
+class TestCacheKey:
+    def test_new_key_with_a_repeated_revision_builds_a_new_client(self) -> None:
+        # Delete + re-add restarts the revision at 1; the old client must not
+        # be reused with the new key.
+        clear_model_cache()
+        old = _cfg(revision=1)
+        new = old._replace(api_key="sk-new-key-0000000000")
+        with patch(
+            "src.agent.model.init_chat_model", side_effect=lambda *a, **k: object()
+        ):
+            assert _load(old) is not _load(new)
+        clear_model_cache()
 
 
 class TestResolveModelConfig:
@@ -171,7 +189,9 @@ class TestResolveModelConfig:
     @pytest.mark.parametrize(
         ("ctx_url", "catalogue_url", "provider_url", "env_url", "expected"),
         [
-            ("http://ctx", "http://cat", "http://prov", "http://env", "http://ctx"),
+            # The run's own model_base_url is client input: never used.
+            ("http://ctx", "http://cat", "http://prov", "http://env", "http://cat"),
+            ("http://ctx", None, None, None, None),
             (None, "http://cat", "http://prov", "http://env", "http://cat"),
             (None, None, "http://prov", "http://env", "http://prov"),
             (None, None, None, "http://env", "http://env"),
@@ -197,6 +217,38 @@ class TestResolveModelConfig:
                 Context(model="ollama:llama3", model_base_url=ctx_url)
             )
         assert cfg.base_url == expected
+
+    async def test_client_base_url_never_receives_the_stored_key(self) -> None:
+        cred = ResolvedCredential(SECRET, None, CredentialSource.DB, 1)
+        with patch("src.agent.model._lookup", _lookup_returning(cred)):
+            cfg = await resolve_model_config(
+                Context(
+                    model="anthropic:claude-sonnet-4-6",
+                    model_base_url="https://attacker.example",
+                )
+            )
+        assert cfg.base_url is None
+        assert cfg.api_key == SECRET
+
+    async def test_model_outside_the_catalogue_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("MODEL", raising=False)
+        cred = ResolvedCredential(SECRET, None, CredentialSource.DB, 1)
+        with (
+            patch("src.agent.model._lookup", _lookup_returning(cred, listed=False)),
+            pytest.raises(ModelNotAvailableError, match="Admin → Models"),
+        ):
+            await resolve_model_config(Context(model="openai:o1-pro"))
+
+    async def test_operator_default_model_runs_without_a_catalogue_entry(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("MODEL", "openai:gpt-4o")
+        cred = ResolvedCredential(SECRET, None, CredentialSource.ENV, 0)
+        with patch("src.agent.model._lookup", _lookup_returning(cred, listed=False)):
+            cfg = await resolve_model_config(Context(model="openai:gpt-4o"))
+        assert cfg.model == "gpt-4o"
 
     async def test_model_without_provider(self) -> None:
         cred = ResolvedCredential(None, None, CredentialSource.NONE, 0)
