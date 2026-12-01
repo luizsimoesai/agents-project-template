@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { ChatMessage } from "./ChatMessage"
 import { ChatInput } from "./ChatInput"
 import { useAuthStore } from "@/lib/store/auth"
-import { API_URL } from "@/lib/api/client"
+import { LANGGRAPH_URL } from "@/lib/api/client"
 import {
   useThreadState,
   useUpdateThreadName,
@@ -135,7 +135,7 @@ export function ChatView({
   const { messages, submit, isLoading: isStreaming, stop } = useStream<{
     messages: Array<{ role: string; content: string }>
   }>({
-    apiUrl: API_URL,
+    apiUrl: LANGGRAPH_URL,
     assistantId: assistant.assistant_id,
     threadId,
     defaultHeaders: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
