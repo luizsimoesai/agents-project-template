@@ -53,4 +53,29 @@ describe("SetupPage", () => {
     const [, init] = call!
     expect(JSON.parse(String(init.body))).toEqual({ status: "skipped", step: "models" })
   })
+
+  it("Continue on Providers saves the Models step", async () => {
+    const bodies: unknown[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.endsWith("/api/v1/providers")) {
+          return json([
+            { provider: "openai", source: "env", masked: "sk-…env1", base_url: null, status: "ok", editable: false },
+          ])
+        }
+        if (url.endsWith("/setup/progress")) {
+          bodies.push(JSON.parse(String(init?.body)))
+          return json(setupStatus({ onboarding_step: "models" }))
+        }
+        if (url.endsWith("/setup/status")) return json(setupStatus())
+        return json([])
+      }),
+    )
+    renderSetup(<SetupPage />, setupStatus())
+    await userEvent.click(await screen.findByRole("button", { name: "Continue" }))
+    await waitFor(() => expect(bodies).toEqual([{ status: "in_progress", step: "models" }]))
+    await waitFor(() => expect(current()).toContain("Models"))
+  })
 })
