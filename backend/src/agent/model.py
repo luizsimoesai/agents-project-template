@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
-import functools
 import os
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, NamedTuple, cast
 
 from langchain.agents.middleware import ModelRequest, ModelResponse, wrap_model_call
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, SystemMessage
+from sqlalchemy import select
+
+from src.models.llm_model import LLMModel
+from src.services.credential_service import (
+    CredentialService,
+    CredentialSource,
+    ResolvedCredential,
+)
 
 
 @dataclass(kw_only=True)
@@ -39,12 +47,10 @@ class Context:
     ] = field(default=None)
 
     def __post_init__(self) -> None:
+        # MODEL_BASE_URL is applied last, by resolve_model_config, so that the
+        # catalogue's and the provider's base URLs take precedence over it.
         if not self.model and (env_model := os.environ.get("MODEL")):
             self.model = env_model
-        if self.model_base_url is None and (
-            env_base_url := os.environ.get("MODEL_BASE_URL")
-        ):
-            self.model_base_url = env_base_url
 
 
 def _split_provider(model_id: str) -> tuple[str, str] | None:
@@ -67,17 +73,96 @@ def _split_provider(model_id: str) -> tuple[str, str] | None:
     return provider.strip(), model.strip()
 
 
-@functools.lru_cache(maxsize=32)
-def _load(model_id: str, base_url: str | None = None) -> BaseChatModel:
+class ModelConfig(NamedTuple):
+    """Everything needed to build a chat model client for one call."""
+
+    provider: str
+    model: str
+    api_key: str | None
+    base_url: str | None
+    source: CredentialSource
+    revision: int
+
+
+_CACHE_SIZE = 32
+# Keyed by (provider, model, base_url, source, revision) — never by the raw
+# key. Saving a new key bumps the credential's revision, so the next call
+# builds a fresh client without restarting the backend.
+_model_cache: OrderedDict[tuple[str, str, str | None, str, int], BaseChatModel] = (
+    OrderedDict()
+)
+
+
+def clear_model_cache() -> None:
+    _model_cache.clear()
+
+
+def _load(cfg: ModelConfig) -> BaseChatModel:
+    key = (cfg.provider, cfg.model, cfg.base_url, cfg.source.value, cfg.revision)
+    cached = _model_cache.get(key)
+    if cached is not None:
+        _model_cache.move_to_end(key)
+        return cached
     kwargs: dict[str, Any] = {}
-    if base_url:
-        kwargs["base_url"] = base_url
-    parts = _split_provider(model_id)
-    if parts is None:
-        return cast(BaseChatModel, init_chat_model(model_id, **kwargs))
-    provider, model = parts
-    return cast(
-        BaseChatModel, init_chat_model(model, model_provider=provider, **kwargs)
+    if cfg.base_url:
+        kwargs["base_url"] = cfg.base_url
+    if cfg.api_key:
+        kwargs["api_key"] = cfg.api_key
+    if cfg.provider:
+        model = init_chat_model(cfg.model, model_provider=cfg.provider, **kwargs)
+    else:
+        model = init_chat_model(cfg.model, **kwargs)
+    built = cast(BaseChatModel, model)
+    _model_cache[key] = built
+    if len(_model_cache) > _CACHE_SIZE:
+        _model_cache.popitem(last=False)
+    return built
+
+
+async def _lookup(
+    provider: str, model_id: str
+) -> tuple[ResolvedCredential, str | None]:
+    """Resolve the provider credential and the catalogue base URL in one session.
+
+    Aegra runs graphs outside FastAPI's dependency injection, so we iterate
+    the get_session generator directly (same pattern as src/auth/jwt.py).
+    """
+    from aegra_api.core.orm import get_session  # noqa: PLC0415
+
+    async for session in get_session():
+        credential = await CredentialService(session).resolve(provider)
+        row = await session.execute(
+            select(LLMModel.base_url).where(LLMModel.model_id == model_id).limit(1)
+        )
+        return credential, row.scalar_one_or_none()
+    raise RuntimeError("No database session available")  # pragma: no cover
+
+
+async def resolve_model_config(ctx: Context) -> ModelConfig:
+    """Build the ModelConfig for ``ctx``.
+
+    Base URL precedence: the assistant's ``model_base_url`` > the catalogue
+    entry's ``base_url`` > the provider's base URL (Ollama) > ``MODEL_BASE_URL``.
+    Raises the credential service's readable errors when a key is missing or
+    cannot be decrypted.
+    """
+    parts = _split_provider(ctx.model)
+    provider, model = parts if parts is not None else ("", ctx.model)
+    credential, catalogue_url = await _lookup(provider, ctx.model)
+    base_url = (
+        ctx.model_base_url
+        or catalogue_url
+        or credential.base_url
+        or os.environ.get("MODEL_BASE_URL")
+        or None
+    )
+    return ModelConfig(
+        provider=provider,
+        model=model,
+        api_key=credential.api_key,
+        base_url=base_url,
+        source=credential.source,
+        revision=credential.revision,
     )
 
 
@@ -91,7 +176,7 @@ async def configurable_model(
         raise ValueError(
             "No model configured. Set MODEL in .env or pass via config.configurable."
         )
-    model = _load(ctx.model, getattr(ctx, "model_base_url", None))
+    model = _load(await resolve_model_config(ctx))
     response = await handler(request.override(model=model))
     # Stamp the user-chosen model id on each AIMessage so the UI can show
     # per-message badges in the chat history. We don't overwrite a value
