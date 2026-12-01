@@ -8,43 +8,26 @@ Full-stack LangGraph agent template: FastAPI + [Aegra](https://github.com/aegra-
 
 ## Commands
 
-### Backend (run from `backend/`)
+Everything runs through the root `Makefile` (`make` lists the targets). Run from the repository root.
 
 ```bash
-# Install dependencies
-uv sync
-
-# Start dev server (auto-starts PostgreSQL via Docker, runs Aegra's own migrations)
-uv run aegra dev
-
-# Lint + type-check
-task lint          # ruff check && mypy .
-task format        # ruff format
-
-# Tests (runs lint first, then coverage report)
-task test
-
-# Single test file
-uv run pytest tests/test_auth_service.py -s -x -vv
-
-# Database migrations (this project's chain only — users/llm_models; Aegra runs its own on startup)
-uv run alembic upgrade head
-uv run alembic revision --autogenerate -m "description"
-uv run alembic heads   # check for multiple heads (parallel branches)
-
-# Reset DB
-docker compose down -v && docker compose up postgres -d && uv run alembic upgrade head
+make setup        # deps, backend/.env secrets, frontend/.env.local, Postgres, migrations (idempotent, no prompts)
+make dev          # backend :2026 + frontend :3000; opens /setup when no account exists
+make dev-back     # backend only (uv run aegra dev — auto-loads backend/.env)
+make dev-front    # frontend only
+make check        # lint + test (what CI runs)
+make lint         # ruff check, ruff format --check, mypy, tsc -b
+make format       # ruff format + ruff check --fix
+make test         # pytest --cov + vitest run
+make e2e          # Playwright in an isolated stack (Postgres :55432, API :2126, web :3100, fake LLM)
+make migrate      # this project's alembic chain (Aegra runs its own on server start)
+make migration name="add foo"   # refuses when alembic has more than one head
+make reset-db     # deletes ALL local data incl. Aegra tables; asks for "yes" (FORCE=1 skips); refuses in PRODUCTION
+make create-admin email=… password=… name=…
+make prod-up | prod-down | prod-logs | prod-create-admin   # compose.prod.yml (see README)
 ```
 
-### Frontend (run from `frontend/`)
-
-```bash
-npm run dev        # Vite dev server on :3000
-npm run build      # type-check + static build to dist/
-npm run preview    # serve dist/ on :3000
-npm test           # vitest (watch mode)
-npm run test:run   # vitest (single run)
-```
+Single backend test file: `cd backend && uv run pytest tests/test_auth_service.py -s -x -vv`. Tests marked `db` need `TEST_DATABASE_URL` (a throwaway Postgres) and are skipped otherwise. `npm run dev` / `npm run test:run` still work inside `frontend/`, but docs only show `make` targets. `taskipy` and `task bootstrap` were removed.
 
 ## Architecture
 
@@ -73,13 +56,32 @@ JWT-based dual-layer auth:
 
 **Rate limiting** (`src/core/rate_limit.py` via [slowapi](https://github.com/laurents/slowapi)): `/auth/login` 5/min, `/auth/register` 3/min, `/auth/refresh` 10/min, keyed by IP. In-memory backend — for multi-instance deployments configure a Redis storage URI. Disabled in tests via `RATE_LIMIT_ENABLED=false` (set in `conftest.py`).
 
-**Admin promotion is manual**: `POST /api/v1/auth/register` always creates `is_admin=false`. Promote via SQL:
-```bash
-docker exec -it backend-postgres psql -U backend -d backend \
-  -c "UPDATE users SET is_admin = true WHERE email = 'you@example.com';"
-```
+**First account becomes admin**: `UserService.register(data, *, as_admin=False)` is the only creation path. Under `pg_advisory_xact_lock(FIRST_ADMIN_LOCK_ID)` (`src/core/locks.py`) it counts users; the first one is admin, later sign-ups are regular users. `POST /api/v1/users` (admin only) and `make create-admin` go through the same method. Admins change roles with `PATCH /users/{id}/role` (requires `current_password`); `_assert_not_last_admin` keeps at least one admin (also on deactivate/delete). SQL promotion is the recovery path (README → Recovery).
 
-`POST /api/v1/users` exists but requires admin (use `/auth/register` for public signup).
+**Passwords** are at least 12 characters, at registration and at login.
+
+**Password confirmation**: saving/deleting a provider key and changing a role require `current_password` (`PasswordVerifier` in `src/api/deps.py`, 403 `Password confirmation failed`). The frontend asks with `ConfirmPasswordDialog`.
+
+**422 responses** never echo the submitted body: `main.py` replaces FastAPI's validation handler so `input` (an API key or password) is dropped.
+
+### Onboarding (`/setup`)
+
+- `app_settings` is a singleton row: `onboarding_status` (`pending` → `in_progress` → `done` | `skipped`) and `onboarding_step` (`account`, `providers`, `models`, `assistant`, `summary`). `src/services/setup_service.py` allows only valid transitions (409 otherwise).
+- `GET /api/v1/setup/status` is public and returns only `needs_admin`, `onboarding_status`, `onboarding_step`, `has_models` (schema has `extra=forbid`). `progress`, `catalog` and `models` are admin-only.
+- On startup outside production the API prints a banner while no user exists (`warn_if_unclaimed` in `src/api/routes/setup.py`).
+- `src/cli/create_admin.py` is the no-browser path; `src/cli/env_setup.py` (stdlib only, must not import `Settings`) fills missing secrets for `make setup` and `scripts/prod-env.sh`.
+
+### Provider credentials
+
+- `src/services/credential_service.py`: an environment variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `OLLAMA_BASE_URL`) wins over the DB and makes the provider read-only in the UI. DB keys are encrypted with AES-256-GCM (`src/core/crypto.py`, key version byte + nonce, provider name as AAD) using `SECRETS_ENCRYPTION_KEY`. Only masked values (`sk-…a1b2`) leave the server; logs carry names and user ids, never values.
+- Each saved credential has a `revision`; `src/agent/model.py` caches built models keyed by `(provider, model, base_url, source, revision)`, so a changed key takes effect on the next call.
+- "Test connection" (`src/services/provider_check.py`) runs server-side with fixed error strings.
+- `src/core/url_guard.py` rejects model/provider URLs that resolve to private, loopback, link-local or otherwise non-global addresses when `ENV_MODE=PRODUCTION` (unless `ALLOW_PRIVATE_MODEL_URLS=true`).
+- The `fake` provider (`src/agent/fake_model.py`, reply `Hello from the fake model.`) exists only with `ENV_MODE=TEST` + `FAKE_LLM_ENABLED=true`, for E2E.
+
+### Production guards
+
+`Settings._production_guards` refuses to boot with `ENV_MODE=PRODUCTION` unless `COOKIE_SECURE=true`, `SECRETS_ENCRYPTION_KEY` is 32 base64 bytes, `AUTH_TYPE` is not `noop`, `DEBUG=false` and `FAKE_LLM_ENABLED=false`.
 
 ### Agent / LangGraph Architecture
 
@@ -88,10 +90,11 @@ Two graphs are registered in `aegra.json`:
 - **`deep_agent`** (`src/agent/deep_agent/graph.py`): `create_deep_agent` with planning + sub-agent tools (`src/agent/deep_agent/tools.py`).
 
 Shared runtime model selection (`src/agent/model.py`):
-- **`Context`** dataclass — injected at runtime; holds `model` (e.g. `"anthropic:claude-sonnet-4-6"` or `"ollama/llama3:8b"`) and optional `model_base_url`. Defaults read from `MODEL` / `MODEL_BASE_URL` env vars. Override per-assistant via `config.configurable`.
-- **`configurable_model`** — `@wrap_model_call` middleware (async only). It pulls `model`/`model_base_url` from `runtime.context`, builds (or fetches from `lru_cache`) the `BaseChatModel`, and `request.override(model=...)` swaps it in. Both graphs pass `middleware=[configurable_model]`, so the static `model=` argument is effectively a placeholder — the middleware is the source of truth.
+- **`Context`** dataclass — injected at runtime; holds `model` (e.g. `"anthropic:claude-sonnet-4-6"` or `"ollama/llama3:8b"`) and optional `model_base_url`. The default model comes from `MODEL`. Assistants store their model in `context.model` — Aegra rejects `config.configurable` and `context` sent together.
+- **`resolve_model_config(ctx)`** — returns a `ModelConfig` (provider, model, api_key, base_url, source, revision): the credential from `CredentialService`, and the base URL with precedence context > catalogue > credential > `MODEL_BASE_URL`.
+- **`configurable_model`** — `@wrap_model_call` middleware (async only). It resolves the config, builds (or fetches from the cache) the `BaseChatModel`, and `request.override(model=...)` swaps it in. Both graphs pass `middleware=[configurable_model]`, so the static `model=` argument is effectively a placeholder — the middleware is the source of truth.
 - **`_split_provider`** — parses both `provider/model` and `provider:model` (first separator wins; `ollama/llama3:8b` keeps `:8b` as part of the model name).
-- **`_load`** — caches `init_chat_model(...)` results (`lru_cache(maxsize=32)`).
+- **`_load(cfg)`** — `init_chat_model(...)` results in an LRU of 32 keyed by the full `ModelConfig` (see Provider credentials); `clear_model_cache()` empties it.
 
 Tool docstrings ARE the prompt the LLM sees — keep them descriptive (inputs, outputs, error formats).
 
@@ -101,36 +104,45 @@ Aegra overwrites the `assistant_id` field in thread metadata after each run (tra
 
 Aegra authorization (`src/auth/jwt.py`) scopes every thread/assistant operation to `metadata.owner == ctx.user.identity`. Filter handlers are installed for `read`, `update`, `delete`, `search`, and `create_run` on both resources. Without these, any authenticated user could list everyone's threads.
 
+### Production layout
+
+`compose.prod.yml` (root): `postgres`, `backend` (image from `backend/Dockerfile`; `docker-entrypoint.sh serve` writes `/tmp/aegra.generated.json` via `src/cli/aegra_config.py` with CORS from `PUBLIC_URL` + `CORS_ORIGINS`, runs `alembic upgrade head`, then `aegra serve`), `web` (Caddy built from `deploy/web.Dockerfile`; serves the SPA and proxies `/api/v1/*` and `/health`, and `/langgraph/*` with the prefix stripped and SSE unbuffered), and `backup` (daily `pg_dump` into `./backups`). Only `web` publishes ports. The production frontend is built with `VITE_API_URL=` (same origin) and `VITE_LANGGRAPH_URL=/langgraph`. Secrets live in `.env.prod` (gitignored, created by `scripts/prod-env.sh`); `.dockerignore` files keep every `.env*` out of build contexts. `scripts/ci-prod-smoke.sh` checks the whole stack.
+
 ### Frontend Structure
 
-- **Routes**: the tree lives in `src/router.tsx` (React Router data mode); pages and layouts live in `src/routes/`. `AuthLayout` wraps login/signup, `PickerLayout` the assistant selection screen, `ChatLayout` the chat interface, profile and admin.
+- **Routes**: the tree lives in `src/router.tsx` (React Router data mode); pages and layouts live in `src/routes/`. `RootLayout` wraps everything in `SetupGate`; `/setup` sits outside the auth guards. `AuthLayout` wraps login/signup, `PickerLayout` the assistant selection screen, `ChatLayout` the chat interface, profile and admin. See `frontend/CLAUDE.md` for the gate rules.
 - **State**: Zustand for auth (`src/lib/store/auth.ts`), TanStack Query for server state (assistants, threads, users, models).
 - **API layer**: `src/lib/api/` modules wrap `apiClient` from `src/lib/api/client.ts`. `apiClient` automatically attaches the Bearer token, sends `credentials: "include"`, and handles 401 → refresh → retry. On refresh failure it throws `ApiAuthError` and navigates to `/login`.
 - **Logout**: `src/lib/api/auth.ts` `logout()` calls `POST /auth/logout` (invalidates `refresh_jti` + clears the cookie) then `clearAuth()`.
-- **Streaming**: chat components use `useStream` from `@langchain/langgraph-sdk/react` directly. `apiUrl` is imported from `src/lib/api/client.ts` so it stays aligned with REST calls.
+- **Base URLs**: `API_URL` (`VITE_API_URL`) for `/api/v1/*`; `LANGGRAPH_URL` (`VITE_LANGGRAPH_URL`, defaults to `API_URL`) for threads, assistants and streaming — `apiClient(path, { base: "langgraph" })`. Both accept a path, resolved against the page origin.
+- **Errors**: `throwOnError` (`src/lib/api/errors.ts`) reads FastAPI's `{detail}` (string or 422 list) and Aegra's `{error, message}`.
+- **Streaming**: chat components use `useStream` from `@langchain/langgraph-sdk/react` directly with `apiUrl: LANGGRAPH_URL`.
 - **UI**: shadcn/ui components (Base UI primitives) + Tailwind CSS v4.
 
 ### Database
 
-PostgreSQL via SQLAlchemy async (asyncpg driver). Alembic migrations in `backend/migrations/versions/`. Current chain: `95ddd19a5855` → `b3e9f1a2c4d5` → `3189b185e75b` → `c4f7d2a8e1b3`. The `settings.db_url` computed field builds the asyncpg connection string from individual env vars or falls back to `DATABASE_URL`.
+PostgreSQL via SQLAlchemy async (asyncpg driver). Alembic migrations in `backend/migrations/versions/`. Current chain: `95ddd19a5855` → `b3e9f1a2c4d5` → `3189b185e75b` → `c4f7d2a8e1b3` → `d1a7c3e9f2b4` → `e5b2f8a1c6d3`. The `settings.db_url` computed field builds the asyncpg connection string from individual env vars or falls back to `DATABASE_URL`.
 
-**Two independent migration chains share the database.** Aegra (≥0.9.20) runs its *own* bundled migrations on server startup, tracked in the default `alembic_version` table, creating the LangGraph tables (threads, runs, assistants, checkpoints, …). This project's migrations are a *separate* chain — run via `uv run alembic upgrade head` (or `task bootstrap`), tracked in a dedicated `alembic_version_app` table (set via `version_table` in `migrations/env.py`), creating only `users` / `llm_models`. The separate version table is required: sharing the default makes whichever chain runs second abort with `Can't locate revision`. `include_object` in `env.py` keeps the project chain from touching Aegra-owned tables. Consequence: `aegra dev` alone does **not** create the project tables — run `alembic upgrade head` too. (Before Aegra 0.9.20, the buggy `find_alembic_ini` made Aegra run the *project's* alembic.ini at startup, which masked this; a now-removed `_ensure_aegra_tables()` workaround in `env.py` create_all'd the Aegra tables.)
+**Two independent migration chains share the database.** Aegra (≥0.9.20) runs its *own* bundled migrations on server startup, tracked in the default `alembic_version` table, creating the LangGraph tables (threads, runs, assistants, checkpoints, …). This project's migrations are a *separate* chain — run via `make migrate` (also part of `make setup`, `make dev` and the production entrypoint), tracked in a dedicated `alembic_version_app` table (set via `version_table` in `migrations/env.py`), creating only `users`, `llm_models`, `provider_credentials` and `app_settings`. The separate version table is required: sharing the default makes whichever chain runs second abort with `Can't locate revision`. `include_object` in `env.py` keeps the project chain from touching Aegra-owned tables. Consequence: `aegra dev` alone does **not** create the project tables — `make dev` runs `make migrate` first. (Before Aegra 0.9.20, the buggy `find_alembic_ini` made Aegra run the *project's* alembic.ini at startup, which masked this; a now-removed `_ensure_aegra_tables()` workaround in `env.py` create_all'd the Aegra tables.)
 
-When adding a migration, set `down_revision` to the current `alembic heads` output — otherwise you create a parallel branch in this project's chain and `alembic upgrade head` (and `task bootstrap`) fails with `MultipleHeads`. UUID primary keys default to `gen_random_uuid()` (Postgres 13+ core) — no `uuid-ossp` extension required.
+When adding a migration, set `down_revision` to the current `alembic heads` output — otherwise you create a parallel branch in this project's chain and `make migrate` fails with `MultipleHeads` (`make migration` refuses to create one). UUID primary keys default to `gen_random_uuid()` (Postgres 13+ core) — no `uuid-ossp` extension required.
 
 ## Key Configuration Files
 
-- `backend/aegra.json` — registers the FastAPI app, LangGraph graphs, CORS, and the JWT auth handler. CORS allows `http://localhost:3000` with `allow_credentials: true` (required for the HttpOnly cookie flow).
-- `backend/.env` — copy from `.env.example`. **Required** (no defaults — `Settings()` refuses to boot without these): `JWT_SECRET_KEY` (≥32 chars, generate with `openssl rand -hex 32`), `POSTGRES_PASSWORD`, at least one LLM API key. Set `COOKIE_SECURE=false` for HTTP dev.
-- `frontend/.env.example` — copy to `.env.local`; set `VITE_API_URL` (defaults to `http://localhost:2026`).
-- `backend/pyproject.toml` — ruff strict (`I, F, E, W, PL, PT, FAST`), mypy strict, taskipy tasks. Tests are excluded from mypy via `[[tool.mypy.overrides]]`.
+- `backend/aegra.json` — registers the FastAPI app, LangGraph graphs, CORS, and the JWT auth handler. CORS allows `http://localhost:3000` with `allow_credentials: true` (required for the HttpOnly cookie flow). The image and the E2E stack generate a copy with absolute paths and CORS from the environment (`src/cli/aegra_config.py`); Aegra does not expand env vars in its config.
+- `backend/.env` — created by `make setup` from `.env.example`. **Required** (`Settings()` refuses to boot without these): `JWT_SECRET_KEY` (≥32 chars), `POSTGRES_PASSWORD`; `SECRETS_ENCRYPTION_KEY` is required to save provider keys and in production. Provider keys are optional (entered in the browser). `COOKIE_SECURE=false` for HTTP dev.
+- `frontend/.env.example` — copied to `.env.local` by `make setup`; `VITE_API_URL` (default `http://localhost:2026`), optional `VITE_LANGGRAPH_URL`.
+- `.env.prod.example` — template for `.env.prod` (production compose).
+- `backend/pyproject.toml` — ruff strict (`I, F, E, W, PL, PT, FAST`), mypy strict, pytest marker `db`. Tests are excluded from mypy via `[[tool.mypy.overrides]]`.
 
 ## Testing notes
 
 - `backend/tests/conftest.py` force-sets `JWT_SECRET_KEY`, `POSTGRES_PASSWORD`, and `RATE_LIMIT_ENABLED=false` at the top of the file (before imports that trigger `Settings()`) so tests are hermetic.
 - DB-touching unit tests use `AsyncMock(spec=AsyncSession)` and the `_make_execute_result` helper for `scalar_one_or_none` returns. See `tests/test_auth_service.py` for the pattern.
 - Aegra auth handler tests (`tests/test_auth_handler.py`) mock `src.auth.jwt._fetch_active_user` since the real function requires a live Aegra DB.
-- Frontend tests use Vitest (`npm run test:run`). The client-refresh tests mock `fetch` and `localStorage`; pay attention to module-level state (`refreshPromise` in `client.ts`) when adding tests.
+- Frontend tests use Vitest (`npm run test:run`). The client-refresh tests mock `fetch` and `localStorage`; pay attention to module-level state (`refreshPromise` in `client.ts`) when adding tests. Setup components render through `renderSetup(ui, status?, { gate })` in `src/components/setup/test-utils.tsx`.
+- React Compiler memoizes components: a child that receives a react-hook-form `form` object must read errors and values with `useFormState` / `useWatch`, or it will not re-render.
+- E2E (`frontend/e2e/`): `make e2e` recreates a tmpfs Postgres (compose project `agents-e2e`), then Playwright starts the API from a generated `.e2e/.env` (fake LLM, no provider keys inherited) and Vite on :3100. `e2e/support/db.ts` `resetDatabase()` empties it between specs. It never reads `backend/.env` or touches the dev database. Every `/setup` step runs axe and a 360 px overflow check.
 
 ## Frontend Routing Notes
 

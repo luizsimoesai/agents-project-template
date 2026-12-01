@@ -2,6 +2,12 @@ import { Navigate, useLocation } from "react-router"
 import { useAuthStore } from "@/lib/store/auth"
 import { useSetupStatus } from "@/lib/hooks/useSetup"
 
+/** Where to go after finishing setup: a same-site path from ?next=, else /assistants. */
+function nextPath(search: string): string {
+  const next = new URLSearchParams(search).get("next")
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/assistants"
+}
+
 /**
  * Sends people to /setup until onboarding is finished (spec §7.5).
  *
@@ -10,12 +16,6 @@ import { useSetupStatus } from "@/lib/hooks/useSetup"
  * partial information. Without a status — the request failed or is late —
  * the routes behave as before; a late answer re-renders and re-evaluates.
  */
-/** Where to go after finishing setup: a same-site path from ?next=, else /assistants. */
-function nextPath(search: string): string {
-  const next = new URLSearchParams(search).get("next")
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/assistants"
-}
-
 export function SetupGate({ children }: { children: React.ReactNode }) {
   const { pathname, search } = useLocation()
   const user = useAuthStore((s) => s.user)

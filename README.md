@@ -19,8 +19,9 @@ opinionated foundation that already works end to end:
   `create_deep_agent` for planning and sub-agent delegation on complex, multi-step
   tasks. Both are exposed through the LangGraph API.
 - **Runtime model selection across providers.** Swap the underlying LLM per assistant
-  without touching code — Anthropic, OpenAI, or a local Ollama model — through a
-  LangChain `init_chat_model` layer driven by configuration.
+  without touching code — Anthropic, OpenAI, OpenRouter, or a local Ollama model —
+  through a LangChain `init_chat_model` layer driven by configuration. Provider keys can
+  be entered in the browser and are stored encrypted (AES-256-GCM).
 - **Self-hosted LangGraph runtime.** [Aegra](https://github.com/aegra-dev/aegra)
   serves the standard LangGraph API (threads, runs, assistants) alongside custom
   FastAPI routes on a single port, with full streaming support.
@@ -28,7 +29,7 @@ opinionated foundation that already works end to end:
   token rotation with replay detection, rate limiting, and per-user authorization so
   every thread and assistant is scoped to its owner.
 - **Batteries-included tooling.** PostgreSQL with Alembic migrations, an LLM model
-  catalogue with an admin panel, and a one-command bootstrap wizard.
+  catalogue with an admin panel, `make setup`, and a browser setup wizard.
 
 The goal is simple: go from `git clone` to a running, secure, multi-user agent chat
 application in minutes, then focus your effort on the agent logic that makes your
@@ -93,123 +94,154 @@ flowchart TB
 
 ## Prerequisites
 
-- [Docker](https://docs.docker.com/get-docker/) and Docker Compose
+- [Docker](https://docs.docker.com/get-docker/) (running)
 - [uv](https://docs.astral.sh/uv/getting-started/installation/)
+- [Node.js](https://nodejs.org/) 20.19+ or 22.12+, with npm
+- `make` (preinstalled on macOS and Linux; on Windows use [WSL](#windows))
 
 ---
 
-## Quick start (recommended)
-
-After installing the prerequisites above, clone the repository:
+## Quick start
 
 ```bash
 git clone git@github.com:luizsimoesai/agents-project-template.git
 cd agents-project-template
+make setup
+make dev
 ```
 
-Then bootstrap the backend:
+`make setup` asks no questions. It installs the backend and frontend dependencies,
+creates `backend/.env` with generated secrets (`JWT_SECRET_KEY`, `POSTGRES_PASSWORD`,
+`SECRETS_ENCRYPTION_KEY`), creates `frontend/.env.local`, starts PostgreSQL on
+`127.0.0.1:5432` and applies the migrations. Running it again never changes a value
+that is already set.
 
-```bash
-cd backend
-uv sync
-uv run task bootstrap
-```
+`make dev` starts the backend on `127.0.0.1:2026` and the frontend on `:3000`. On the
+first run it prints `No account yet. Opening http://localhost:3000/setup` and opens the
+browser. Ctrl+C stops both.
 
-The interactive wizard generates secrets, starts PostgreSQL, runs migrations,
-creates an admin account, and seeds the LLM catalogue. Safe to re-run.
+The **setup wizard** at `/setup` then walks you through:
 
-Then start the servers:
+1. **Your account.** The first account becomes the admin.
+2. **Model providers.** Paste an Anthropic, OpenAI or OpenRouter key, or point to an
+   Ollama server. "Test connection" checks it from the server.
+3. **Models.** Pick which models people can use, and the default.
+4. **Your first assistant** (optional).
+5. **Start chatting.**
 
-```bash
-# Terminal 1
-uv run task run                           # backend on :2026
+You can leave at any point: the wizard reopens on the same step, and "Skip setup" sends
+you to Admin, where "Resume setup" brings it back.
 
-# Terminal 2
-cd ../frontend && npm install && npm run dev   # frontend on :3000
-```
-
-Log in at <http://localhost:3000>.
-
-The manual setup below remains documented for transparency.
+> `uv run task …` and `task bootstrap` were removed: use `make help`; first-time setup is `make setup`, `make dev`, then the browser.
 
 ---
 
-## Step by step (manual setup)
+## Commands
 
-> Prefer the one-command path? The [Quick start](#quick-start-recommended) above runs
-> `task bootstrap`, which does steps 1, 4, and the admin promotion for you. The manual
-> flow below is documented for transparency and so you understand each moving part.
+Run `make` to list them all.
 
-### 1. Configure the backend environment
+| Command | What it does |
+|---|---|
+| `make setup` | Install everything, generate secrets, start Postgres and migrate (no prompts) |
+| `make dev` | Start backend and frontend together; opens `/setup` on first run |
+| `make dev-back` / `make dev-front` | Start one side only |
+| `make db-up` / `make db-down` | Start or stop Postgres (data is kept) |
+| `make migrate` | Apply this project's migrations |
+| `make migration name="add foo"` | Create a migration (refuses if the chain has two heads) |
+| `make test` | Backend tests with coverage, frontend unit tests |
+| `make lint` | ruff, mypy and `tsc` |
+| `make format` | Format the backend |
+| `make check` | `lint` + `test` (what CI runs) |
+| `make e2e` | Browser tests in an isolated stack (own Postgres, API and web app; fake LLM) |
+| `make build` | Build the frontend into `frontend/dist` |
+| `make reset-db` | Delete **all** local data, including threads and checkpoints (asks for `yes`) |
+| `make create-admin email=… password=… name=…` | Create the first admin without a browser |
+| `make clean` | Remove caches and build output |
+| `make prod-up` / `prod-down` / `prod-logs` / `prod-create-admin` | Production stack, see [Deploying to production](#deploying-to-production) |
 
-```bash
-cd backend
-cp .env.example .env
-```
+### Windows
 
-Fill in at least these — the server refuses to boot without the first three:
+Make needs [WSL](https://learn.microsoft.com/windows/wsl/install): install it, clone
+the repository inside WSL, and run the commands above there. Without Make, these are
+the raw equivalents (run from the repository root unless noted):
 
-- `JWT_SECRET_KEY` — minimum 32 characters (generate with `openssl rand -hex 32`)
-- `POSTGRES_PASSWORD` — any non-empty value (used to provision the local Postgres)
-- `ANTHROPIC_API_KEY` and/or `OPENAI_API_KEY` — at least one LLM provider key
-- `COOKIE_SECURE=false` — required for the cookie-based auth flow over plain HTTP in dev
-
-### 2. Install dependencies, start the backend, and apply migrations
-
-```bash
-uv sync             # creates the virtualenv and installs everything
-uv run task run     # or: uv run aegra dev — starts PostgreSQL (Docker) + the backend
-```
-
-`task run` boots the backend and applies **Aegra's own** migrations (the LangGraph
-tables: threads, runs, assistants, …). This project keeps its tables (`users`,
-`llm_models`) in a separate Alembic chain — apply them in a second terminal once
-Postgres is up:
-
-```bash
-uv run alembic upgrade head
-```
-
-The backend is now live:
-
-- API: <http://localhost:2026>
-- Swagger docs: <http://localhost:2026/docs>
-
-### 3. Start the frontend
-
-```bash
-cd ../frontend
-cp .env.example .env.local   # VITE_API_URL defaults to http://localhost:2026
-npm install
-npm run dev                  # http://localhost:3000
-```
-
-### 4. Create your account
-
-Open <http://localhost:3000>, go to **Sign up**, and register. (Via API: `POST /api/v1/auth/register`.)
-
-> Registration always creates a regular user (`is_admin=false`) by design. To reach the
-> admin panel and manage the model catalogue, promote your user — see
-> [Promote a user to admin](#promote-a-user-to-admin).
-
-### 5. Create your first assistant and chat
-
-On the **assistant picker**, choose an agent type (`basic_agent` or `deep_agent`), give it
-a name, pick a model from the catalogue, and start chatting.
-
-That's it — you now have a running, secure, multi-user agent chat. 🎉
+| Target | Raw commands |
+|---|---|
+| `setup` | `cd backend && uv sync && uv run python -m src.cli.env_setup && docker compose up -d --wait postgres && uv run alembic upgrade head`, then `cd frontend && npm install && cp .env.example .env.local` |
+| `dev` | `cd backend && uv run aegra dev` and, in a second terminal, `cd frontend && npm run dev` |
+| `migrate` | `cd backend && uv run alembic upgrade head` |
+| `test` | `cd backend && uv run pytest --cov=src`, then `cd frontend && npm run test:run` |
+| `lint` | `cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy .`, then `cd frontend && npx tsc -b` |
+| `create-admin` | `cd backend && uv run python -m src.cli.create_admin --email … --password … --name …` |
+| `reset-db` | `cd backend && docker compose down -v && docker compose up -d --wait postgres && uv run alembic upgrade head` |
 
 ---
 
-## Promote a user to admin
+## Security
 
-Promotion is intentionally manual, via SQL, for security. **Skip this** if you used
-`task bootstrap` and created the admin through the wizard.
+- **The first account becomes the admin.** Until someone creates it, anyone who can
+  reach the app can open `/setup` and take that role. Locally the API listens on
+  `127.0.0.1` only. On a server, create the admin before you share the URL
+  (`make prod-create-admin`, or open `/setup` yourself right after `make prod-up`); while
+  no account exists the API logs a warning on every start. Later sign-ups are regular
+  users. Admins can promote others in Admin → Users, and at least one admin always
+  remains.
+- **Provider keys are encrypted** with AES-256-GCM using `SECRETS_ENCRYPTION_KEY`. They
+  are only ever shown masked (`sk-…a1b2`), never logged, and saving or deleting one asks
+  for your password again. A key set as an environment variable (`ANTHROPIC_API_KEY`, …)
+  wins over one saved in the browser and is read-only there.
+- **Back up `SECRETS_ENCRYPTION_KEY`** (a password manager is fine). If it is lost, the
+  saved provider keys cannot be decrypted and must be entered again. Keep it apart from
+  database backups: a leaked backup alone does not reveal the keys.
+- **Passwords** need at least 12 characters.
+- **Production guards.** With `ENV_MODE=PRODUCTION` the API refuses to start unless
+  `COOKIE_SECURE=true`, `SECRETS_ENCRYPTION_KEY` is valid, `AUTH_TYPE` is not `noop`,
+  `DEBUG=false` and the fake test provider is off. Model URLs that point at private or
+  internal addresses are rejected (set `ALLOW_PRIVATE_MODEL_URLS=true` for an Ollama on
+  your own network).
+- **Rate limits** (login, sign-up, refresh, provider changes) are kept in memory, which
+  is right for a single API instance. Running several instances needs a shared
+  [slowapi](https://github.com/laurents/slowapi) storage such as Redis.
+- **Same site.** The refresh token is an `HttpOnly; Secure; SameSite=Lax` cookie, so the
+  web app and the API must be on the same domain (or subdomains of one domain). The
+  production stack serves both from one domain.
+
+---
+
+## Manual setup
+
+`make setup` is a thin wrapper; to do it by hand:
+
+1. `cd backend && uv sync`, then `cp .env.example .env` and fill `JWT_SECRET_KEY`
+   (`openssl rand -hex 32`), `POSTGRES_PASSWORD`, `SECRETS_ENCRYPTION_KEY`
+   (`openssl rand -base64 32`) and `COOKIE_SECURE=false` (plain HTTP in dev).
+2. `docker compose up -d --wait postgres` and `uv run alembic upgrade head`. This
+   creates this project's tables; Aegra creates its own (threads, runs, assistants,
+   checkpoints) when the server starts.
+3. `uv run aegra dev` (API on `:2026`, docs at `/docs`).
+4. `cd ../frontend && cp .env.example .env.local && npm install && npm run dev`.
+5. Open <http://localhost:3000>.
+
+---
+
+## Recovery
+
+**Locked out of Admin, or need another admin?** Promote a user directly in the database:
 
 ```bash
 docker exec -it backend-postgres psql -U backend -d backend \
-  -c "UPDATE users SET is_admin = true WHERE email = 'admin@example.com';"
+  -c "UPDATE users SET is_admin = true WHERE email = 'you@example.com';"
 ```
+
+In production use `docker compose -f compose.prod.yml --env-file .env.prod exec postgres psql -U backend -d backend -c "…"`.
+
+**Start over locally:** `make reset-db` deletes every table, including Aegra's threads,
+runs, assistants and checkpoints, then recreates the database. The next visit opens the
+setup wizard.
+
+**"The database volume was created with a different password."** `backend/.env` has a
+new `POSTGRES_PASSWORD` but the Postgres volume was created with the old one. Restore
+the old value, or run `make reset-db` (deletes local data).
 
 ---
 
@@ -222,11 +254,12 @@ that Aegra exposes on the same port, first log in to obtain a token:
 ```bash
 curl -X POST http://localhost:2026/api/v1/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email": "admin@example.com", "password": "password123!"}'
-# → { "access_token": "eyJ...", "refresh_token": "eyJ..." }
+  -d '{"email": "admin@example.com", "password": "a-long-password"}'
+# → { "access_token": "eyJ...", ... }  (the refresh token is set as an HttpOnly cookie)
 ```
 
-Then create the assistant against one of the registered graphs (`basic_agent` or
+Then create the assistant (the model goes in `context`; Aegra rejects
+`config.configurable` and `context` together) against one of the registered graphs (`basic_agent` or
 `deep_agent` — see `aegra.json`):
 
 ```bash
@@ -236,11 +269,9 @@ curl -X POST http://localhost:2026/assistants \
   -d '{
     "graph_id": "basic_agent",
     "name": "My Agent",
-    "config": {
-      "configurable": {
-        "model": "anthropic:claude-sonnet-4-6",
-        "system_prompt": "You are a helpful assistant."
-      }
+    "context": {
+      "model": "anthropic:claude-sonnet-4-6",
+      "system_prompt": "You are a helpful assistant."
     }
   }'
 ```
@@ -285,46 +316,79 @@ The assistant creation select uses this array — adding an entry here makes the
 
 ---
 
-## Reset the database
-
-```bash
-docker compose down -v        # stop and remove the volume
-docker compose up postgres -d # recreate the empty database
-uv run alembic upgrade head   # re-apply this project's migrations (users, llm_models)
-```
-
-> Aegra's own tables (threads, runs, assistants, …) are recreated automatically the
-> next time the backend starts (`task run`).
-
----
-
 ## Project stack
 
 | Layer     | Technology                                              |
 |-----------|---------------------------------------------------------|
 | Backend   | FastAPI + Aegra (self-hosted LangGraph API)             |
 | Agents    | LangChain `create_agent` · DeepAgents `create_deep_agent` |
-| Models    | LangChain `init_chat_model` (Anthropic · OpenAI · Ollama) |
+| Models    | LangChain `init_chat_model` (Anthropic · OpenAI · OpenRouter · Ollama) |
 | Database  | PostgreSQL + SQLAlchemy + Alembic                       |
 | Auth      | JWT — access + refresh, rotation with replay detection  |
 | Frontend  | Vite + React Router + React 19 + Tailwind v4            |
+| Deploy    | Docker Compose + Caddy (automatic HTTPS) + daily backups |
+| Tests     | pytest · Vitest · Playwright (fake LLM, isolated stack)  |
 
 ---
 
-## Deploying the frontend
+## Deploying to production
 
-`npm run build` in `frontend/` generates static files in `dist/`. `VITE_API_URL` is read at build time, so set it before building.
+`compose.prod.yml` runs everything on one server: PostgreSQL, the API, **Caddy** (automatic
+HTTPS, serves the web app, proxies `/api/v1` and `/langgraph`) and a daily backup. Only
+Caddy publishes ports (80 and 443).
 
-Any static server works, as long as it falls back to `index.html` for unknown paths, so that reloading a route like `/assistants/123` keeps working. With Nginx:
+1. **A server and a domain.** Any Linux host with Docker and `python3`; point the
+   domain's DNS (A/AAAA record) at it and open ports 80 and 443.
+2. **First `make prod-up`.** It creates `.env.prod` with generated secrets and stops.
+   Copy `SECRETS_ENCRYPTION_KEY` (or the whole file) somewhere off the server.
+3. **Fill `DOMAIN`** in `.env.prod` (e.g. `agents.example.com`), plus any provider keys
+   you prefer to manage as environment variables.
+4. **`make prod-up` again.** It builds the images, applies the migrations and starts
+   everything; Caddy gets the certificate on the first request.
+5. **Create the admin before you share the URL:**
+   `make prod-create-admin email=you@example.com password='a-long-password' name='You'`,
+   or open `https://$DOMAIN/setup` yourself right away. Until an admin exists, whoever
+   opens `/setup` first becomes admin.
+6. **Finish the wizard** at `https://$DOMAIN` (providers, models, first assistant).
 
-```nginx
-location / {
-  root /var/www/agent-studio;
-  try_files $uri /index.html;
-}
+**Backups.** The `backup` service writes `backups/backend-YYYY-MM-DD-HHMM.sql.gz` next
+to `compose.prod.yml` once a day and keeps the newest 14 (`BACKUP_KEEP`). Copy that
+folder off the server. A manual backup:
+
+```bash
+docker compose -f compose.prod.yml --env-file .env.prod exec -T postgres \
+  pg_dump -U backend --no-owner backend | gzip > backups/manual-$(date +%F).sql.gz
 ```
 
-Add the frontend origin to the CORS settings in `backend/aegra.json`.
+Restore (replaces all current data):
+
+```bash
+C="docker compose -f compose.prod.yml --env-file .env.prod"
+$C stop web backend backup
+$C exec -T postgres dropdb -U backend --force backend
+$C exec -T postgres createdb -U backend backend
+gunzip -c backups/backend-YYYY-MM-DD-HHMM.sql.gz | $C exec -T postgres psql -U backend -d backend -v ON_ERROR_STOP=1
+make prod-up
+```
+
+The restored provider keys need the same `SECRETS_ENCRYPTION_KEY` they were saved with.
+
+**Upgrades.** `git pull && make prod-up`. Migrations run automatically when the API
+starts.
+
+**Logs and stopping.** `make prod-logs`; `make prod-down` stops the stack and keeps the
+data.
+
+**Other platforms (Railway, Render, Fly, …).** Deploy `backend/` as a Docker service:
+its entrypoint generates the Aegra config, runs the migrations and starts the API on
+`$PORT` (default 2026); `create-admin` is a second command of the same image. Set
+`ENV_MODE=PRODUCTION`, `COOKIE_SECURE=true`, `AUTH_TYPE=custom`, `JWT_SECRET_KEY`,
+`SECRETS_ENCRYPTION_KEY`, `POSTGRES_HOST`/`PORT`/`USER`/`PASSWORD`/`DB`, and
+`PUBLIC_URL` (the web app's URL; extra origins go in `CORS_ORIGINS`). Build the
+frontend with `VITE_API_URL` set to the API's URL and serve `dist/` with a fallback to
+`index.html`. The web app and the API must share a domain (see [Security](#security));
+two default subdomains of a hosting platform (e.g. `*.onrender.com`) count as different
+sites, so use your own domain.
 
 ---
 
@@ -335,10 +399,9 @@ improvement, here's the flow:
 
 1. **Open an issue first** for anything non-trivial, so we can align on the approach.
 2. **Fork** the repo and create a branch from `main` (e.g. `feat/my-change` or `fix/...`).
-3. **Make your change** and keep it covered by tests:
-   - Backend: `uv run task test` (runs lint + type-check + coverage) from `backend/`.
-   - Frontend: `npm run test:run` from `frontend/`.
-4. **Lint and format** before committing: `uv run task lint` and `uv run task format`.
+3. **Make your change** and keep it covered by tests. `make check` runs lint, type-check
+   and both test suites; `make e2e` runs the browser tests.
+4. **Format** with `make format` before committing.
 5. **Open a pull request** describing what changed and why. Keep PRs focused and small
    where possible.
 
