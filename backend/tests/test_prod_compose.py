@@ -130,3 +130,9 @@ def test_root_dockerignore_keeps_secrets_out_of_the_web_build() -> None:
     for pattern in ("**/.env", "**/.env.*", "**/node_modules", ".env.prod", "backups"):
         assert pattern in lines, pattern
     assert "!**/.env.example" in lines
+
+
+def test_web_healthcheck_uses_ipv4_loopback() -> None:
+    # In the Caddy image "localhost" resolves to ::1; the admin API is IPv4-only.
+    test = " ".join(_compose()["services"]["web"]["healthcheck"]["test"])
+    assert "http://127.0.0.1:2019/config/" in test

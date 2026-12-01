@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: make setup
+      - run: make check
+
+  fresh-clone:
+    name: Fresh clone, setup twice, E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: make setup
+        run: make setup
+      - name: A second make setup changes nothing
+        run: |
+          sha256sum backend/.env > "$RUNNER_TEMP/env.sha"
+          make setup
+          sha256sum -c "$RUNNER_TEMP/env.sha"
+      - name: Secrets were generated
+        run: |
+          for name in JWT_SECRET_KEY POSTGRES_PASSWORD SECRETS_ENCRYPTION_KEY; do
+            grep -qE "^${name}=.+" backend/.env || { echo "$name is empty"; exit 1; }
+          done
+      - name: Postgres listens on localhost only
+        run: |
+          if ss -ltnH | grep ':5432 ' | grep -v '127.0.0.1:5432'; then
+            echo "Postgres is published beyond 127.0.0.1"; exit 1
+          fi
+      - name: make e2e
+        run: make e2e
+        env:
+          CI: "true"
+      - name: Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7
+
+  prod-image:
+    name: Production stack smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/ci-prod-smoke.sh
+      - name: Logs
+        if: failure()
+        run: docker compose -f compose.prod.yml --env-file .env.prod logs --tail=200
