@@ -2,4 +2,5 @@
 .claude/
 docs/
 
-
+# E2E run state (scripts/e2e-up.sh)
+/.e2e/

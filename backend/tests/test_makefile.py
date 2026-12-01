@@ -23,6 +23,7 @@ TARGETS = [
     "lint",
     "format",
     "check",
+    "e2e",
     "build",
     "reset-db",
     "create-admin",

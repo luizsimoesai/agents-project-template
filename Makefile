@@ -14,11 +14,11 @@ API_URL ?= http://localhost:2026
 WEB_URL ?= http://localhost:3000
 
 .PHONY: help setup dev dev-back dev-front dev-open db-up db-down migrate migration \
-	test lint format check build reset-db create-admin clean
+	test lint format check e2e build reset-db create-admin clean
 
 help: ## Show this list of commands
 	@printf "Usage: make \033[36m<target>\033[0m\n\n"
-	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
+	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*## "} {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
 # ---------------------------------------------------------------------------
@@ -102,6 +102,12 @@ format: ## Format the backend (ruff format + ruff check --fix)
 	@$(BACK) uv run ruff check --fix
 
 check: lint test ## Local CI: lint + test (what CI runs)
+
+e2e: ## Browser tests in an isolated stack (own Postgres :55432, API :2126, web :3100)
+	@scripts/require.sh docker uv node npm
+	@$(FRONT) npx playwright install chromium
+	@scripts/e2e-up.sh db
+	@$(FRONT) npx playwright test
 
 build: ## Build the frontend into frontend/dist
 	@$(FRONT) npm run build

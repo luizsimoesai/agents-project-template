@@ -1,0 +1,20 @@
+# Throwaway Postgres for `make e2e`. Separate project, port and tmpfs data:
+# never touches the dev database (backend/docker-compose.yml).
+name: agents-e2e
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: backend
+      POSTGRES_PASSWORD: e2e-only-password
+      POSTGRES_DB: backend
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U backend -d backend"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
