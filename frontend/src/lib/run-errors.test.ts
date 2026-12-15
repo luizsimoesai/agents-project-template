@@ -12,6 +12,7 @@ describe("describeRunError", () => {
     ["MissingCredentialError", /No API key is configured .* Admin → Providers/],
     ["UndecryptableCredentialError", /cannot be decrypted.*Admin → Providers/],
     ["ModelNotAvailableError", /not available.*Admin → Models/],
+    ["ContextOverflowError", /do not fit.*context_window in Admin → Models/],
   ])("explains %s", (name, expected) => {
     expect(describeRunError(streamError(name))).toMatch(expected)
   })

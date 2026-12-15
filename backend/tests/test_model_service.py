@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import HTTPException, status
+from pydantic import ValidationError
 
 from src.schemas.llm_model import ModelCreate, ModelUpdate
 from src.services.model_service import ModelService
@@ -263,3 +264,43 @@ async def test_apply_models_rejects_default_outside_selection(mock_session):
         await ModelService(mock_session).apply_models(entries, "anthropic:x")
     assert exc.value.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
     mock_session.add.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# context_window
+# ---------------------------------------------------------------------------
+
+
+async def test_create_model_saves_the_context_window(mock_session):
+    _make_refresh_side_effect(mock_session)
+    data = ModelCreate(
+        display_name="Qwen",
+        model_id="ollama:qwen",
+        provider="ollama",
+        context_window=8192,
+    )
+
+    read = await ModelService(mock_session).create_model(data)
+
+    assert read.context_window == 8192  # noqa: PLR2004
+
+
+async def test_update_model_clears_the_context_window_only_when_sent(
+    mock_session, model_factory
+):
+    row = model_factory()
+    row.context_window = 8192
+    mock_session.execute.return_value = _make_execute_result([row])
+    svc = ModelService(mock_session)
+
+    await svc.update_model(row.id, ModelUpdate(display_name="New name"))
+    assert row.context_window == 8192  # noqa: PLR2004
+
+    await svc.update_model(row.id, ModelUpdate(context_window=None))
+    assert row.context_window is None
+
+
+@pytest.mark.parametrize("value", [0, -1, 1023, 10_000_001])
+def test_context_window_out_of_range_is_refused(value):
+    with pytest.raises(ValidationError):
+        ModelUpdate(context_window=value)

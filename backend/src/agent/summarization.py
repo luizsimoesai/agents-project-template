@@ -16,12 +16,8 @@ from langchain.agents.middleware.summarization import ContextSize
 from langchain.agents.middleware.types import ExtendedModelResponse
 from langchain_core.language_models import BaseChatModel
 
-from src.agent.model import load_selected_model
+from src.agent.model import DEFAULT_CONTEXT_WINDOW, load_selected_model
 
-# Context window assumed for models that don't report one (Ollama, models
-# LangChain has no data for). Too low only means an earlier summary; too high
-# means an error, or Ollama silently dropping the start of the conversation.
-UNKNOWN_WINDOW = 32_000
 # DeepAgents' own fractions for models whose window is known.
 _TRIGGER = 0.85
 _KEEP = 0.10
@@ -30,8 +26,10 @@ _KEEP = 0.10
 def _summarizer(model: BaseChatModel, backend: BackendProtocol) -> Any:
     if isinstance((model.profile or {}).get("max_input_tokens"), int):
         return create_summarization_middleware(model, backend)
-    trigger: ContextSize = ("tokens", int(UNKNOWN_WINDOW * _TRIGGER))
-    keep: ContextSize = ("tokens", int(UNKNOWN_WINDOW * _KEEP))
+    # No window in the catalogue and none known to LangChain. Too low a guess only
+    # means an earlier summary; too high means a refused request.
+    trigger: ContextSize = ("tokens", int(DEFAULT_CONTEXT_WINDOW * _TRIGGER))
+    keep: ContextSize = ("tokens", int(DEFAULT_CONTEXT_WINDOW * _KEEP))
     return SummarizationMiddleware(
         model=model,
         backend=backend,

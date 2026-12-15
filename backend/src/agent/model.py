@@ -28,6 +28,11 @@ from src.services.credential_service import (
 # every call. Kept equal to the default in seeds/models.yaml (tested).
 DEFAULT_MODEL = "anthropic:claude-sonnet-4-6"
 
+# Context window, in tokens, assumed when neither the catalogue nor LangChain
+# knows the model's. Ollama is asked for this much (num_ctx): left alone it may
+# load a model with 4,096 tokens, and it drops what does not fit silently.
+DEFAULT_CONTEXT_WINDOW = 32_768
+
 
 @dataclass(kw_only=True)
 class Context:
@@ -92,6 +97,14 @@ class ModelConfig(NamedTuple):
     base_url: str | None
     source: CredentialSource
     revision: int
+    context_window: int | None = None
+
+
+class CatalogueEntry(NamedTuple):
+    """What an admin set for an active model."""
+
+    base_url: str | None
+    context_window: int | None
 
 
 class ModelNotAvailableError(Exception):
@@ -103,10 +116,10 @@ class ModelNotAvailableError(Exception):
 
 
 _CACHE_SIZE = 32
-# Keyed by (provider, model, base_url, source, revision, key fingerprint) —
-# never by the raw key. Saving a new key bumps the revision; the fingerprint
-# also covers a delete + re-add, which restarts the revision at 1.
-_CacheKey = tuple[str, str, str | None, str, int, str]
+# Keyed by (provider, model, base_url, source, revision, key fingerprint,
+# context window) — never by the raw key. Saving a new key bumps the revision;
+# the fingerprint also covers a delete + re-add, which restarts it at 1.
+_CacheKey = tuple[str, str, str | None, str, int, str, int | None]
 _model_cache: OrderedDict[_CacheKey, BaseChatModel] = OrderedDict()
 
 
@@ -126,6 +139,7 @@ def _load(cfg: ModelConfig) -> BaseChatModel:
         cfg.source.value,
         cfg.revision,
         _fingerprint(cfg.api_key),
+        cfg.context_window,
     )
     cached = _model_cache.get(key)
     if cached is not None:
@@ -146,11 +160,18 @@ def _load(cfg: ModelConfig) -> BaseChatModel:
         kwargs["base_url"] = cfg.base_url
     if cfg.api_key:
         kwargs["api_key"] = cfg.api_key
+    window = cfg.context_window
+    if cfg.provider == "ollama":
+        window = window or DEFAULT_CONTEXT_WINDOW
+        kwargs["num_ctx"] = window
     if cfg.provider:
         model = init_chat_model(cfg.model, model_provider=cfg.provider, **kwargs)
     else:
         model = init_chat_model(cfg.model, **kwargs)
     built = cast(BaseChatModel, model)
+    if window:
+        # Read by the summary of long conversations (src/agent/summarization.py).
+        built.profile = {**(built.profile or {}), "max_input_tokens": window}
     _model_cache[key] = built
     if len(_model_cache) > _CACHE_SIZE:
         _model_cache.popitem(last=False)
@@ -159,9 +180,9 @@ def _load(cfg: ModelConfig) -> BaseChatModel:
 
 async def _lookup(
     provider: str, model_id: str
-) -> tuple[ResolvedCredential, str | None, bool]:
+) -> tuple[ResolvedCredential, CatalogueEntry | None]:
     """Resolve the provider credential and the model's active catalogue entry
-    (its base URL, and whether it is listed) in one session.
+    (None when it is not listed) in one session.
 
     Aegra runs graphs outside FastAPI's dependency injection, so we iterate
     the get_session generator directly (same pattern as src/auth/jwt.py).
@@ -171,12 +192,12 @@ async def _lookup(
     async for session in get_session():
         credential = await CredentialService(session).resolve(provider)
         result = await session.execute(
-            select(LLMModel.base_url)
+            select(LLMModel.base_url, LLMModel.context_window)
             .where(LLMModel.model_id == model_id, LLMModel.is_active.is_(True))
             .limit(1)
         )
         row = result.first()
-        return credential, (row[0] if row else None), row is not None
+        return credential, (CatalogueEntry(*row) if row else None)
     raise RuntimeError("No database session available")  # pragma: no cover
 
 
@@ -194,11 +215,14 @@ async def resolve_model_config(ctx: Context) -> ModelConfig:
     """
     parts = _split_provider(ctx.model)
     provider, model = parts if parts is not None else ("", ctx.model)
-    credential, catalogue_url, listed = await _lookup(provider, ctx.model)
-    if not listed and ctx.model != os.environ.get("MODEL", "").strip():
+    credential, entry = await _lookup(provider, ctx.model)
+    if entry is None and ctx.model != os.environ.get("MODEL", "").strip():
         raise ModelNotAvailableError(ctx.model)
     base_url = (
-        catalogue_url or credential.base_url or os.environ.get("MODEL_BASE_URL") or None
+        (entry.base_url if entry else None)
+        or credential.base_url
+        or os.environ.get("MODEL_BASE_URL")
+        or None
     )
     return ModelConfig(
         provider=provider,
@@ -207,6 +231,7 @@ async def resolve_model_config(ctx: Context) -> ModelConfig:
         base_url=base_url,
         source=credential.source,
         revision=credential.revision,
+        context_window=entry.context_window if entry else None,
     )
 
 

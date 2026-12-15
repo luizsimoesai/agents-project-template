@@ -8,6 +8,8 @@ from langchain.chat_models import init_chat_model
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from src.agent.model import (
+    DEFAULT_CONTEXT_WINDOW,
+    CatalogueEntry,
     Context,
     ModelConfig,
     ModelNotAvailableError,
@@ -93,7 +95,10 @@ class TestLoad:
                 )
             )
             mock.assert_called_once_with(
-                "llama3:8b", model_provider="ollama", base_url="http://localhost:11434"
+                "llama3:8b",
+                model_provider="ollama",
+                base_url="http://localhost:11434",
+                num_ctx=DEFAULT_CONTEXT_WINDOW,
             )
 
     def test_no_provider_delegates_to_init_chat_model(self) -> None:
@@ -140,16 +145,26 @@ def _lookup_returning(
     catalogue_url: str | None = None,
     *,
     listed: bool = True,
+    context_window: int | None = None,
 ):
     async def fake(_provider: str, _model_id: str):
         if isinstance(credential, Exception):
             raise credential
-        return credential, catalogue_url, listed
+        entry = CatalogueEntry(catalogue_url, context_window) if listed else None
+        return credential, entry
 
     return fake
 
 
 class TestCacheKey:
+    def test_a_new_context_window_builds_a_new_client(self) -> None:
+        clear_model_cache()
+        cfg = _cfg(provider="ollama", model="llama3:8b", api_key=None)
+        first = _load(cfg)
+        second = _load(cfg._replace(context_window=8192))
+        assert (first.num_ctx, second.num_ctx) == (DEFAULT_CONTEXT_WINDOW, 8192)
+        clear_model_cache()
+
     def test_new_key_with_a_repeated_revision_builds_a_new_client(self) -> None:
         # Delete + re-add restarts the revision at 1; the old client must not
         # be reused with the new key.
@@ -250,6 +265,13 @@ class TestResolveModelConfig:
         with patch("src.agent.model._lookup", _lookup_returning(cred, listed=False)):
             cfg = await resolve_model_config(Context(model="openai:gpt-4o"))
         assert cfg.model == "gpt-4o"
+
+    async def test_context_window_comes_from_the_catalogue(self) -> None:
+        cred = ResolvedCredential(None, None, CredentialSource.NONE, 0)
+        lookup = _lookup_returning(cred, context_window=8192)
+        with patch("src.agent.model._lookup", lookup):
+            cfg = await resolve_model_config(Context(model="ollama:llama3"))
+        assert cfg.context_window == 8192  # noqa: PLR2004
 
     async def test_model_without_provider(self) -> None:
         cred = ResolvedCredential(None, None, CredentialSource.NONE, 0)

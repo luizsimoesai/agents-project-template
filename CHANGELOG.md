@@ -63,10 +63,16 @@ fixed in 0.13.1).
 - **Long `deep_agent` conversations are summarized by the conversation's model**, at 85% of
   that model's context window. The summary used to be written by `claude-sonnet-4-6`, also
   with the environment's key, and only started at 850,000 tokens, past the limit of
-  smaller models. If a model's window is unknown, 32,000 tokens is assumed.
+  smaller models. If a model's window is unknown, 32,768 tokens is assumed.
+- **`deep_agent` works on Ollama without `OLLAMA_CONTEXT_LENGTH`.** Ollama could load a
+  model with 4,096 tokens of context, less than the agent's own instructions, and drop the
+  rest silently. Chats now ask for 32,768 (`num_ctx`). **Ollama models use more memory**;
+  lower `context_window` in Admin → Models if needed.
 
 ### Changed
 
+- Models have an optional `context_window` (Admin → Models). It adds a nullable column to
+  `llm_models`; the migration runs on upgrade and changes no saved value.
 - `make prod-up` backs up an existing database before migrating it.
 - Admin → Models warns about saved models their provider is shutting down.
 - JWTs are handled by PyJWT instead of python-jose. Existing sessions stay valid.

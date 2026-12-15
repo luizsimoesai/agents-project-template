@@ -112,8 +112,13 @@ DeepAgents ties it to the static model, which wrote the summary and whose window
 trigger (85% of 1,000,000 tokens). `SelectedModelSummarization`
 (`backend/src/agent/summarization.py`) replaces it by name and configures DeepAgents' own
 middleware for the selected model on each call. DeepAgents' fallback for an unknown window
-is 170,000 tokens, too high for a local model, so ours assumes a 32,000-token window. Cost: one
-more short database read per model call.
+is 170,000 tokens, too high for a local model, so ours assumes 32,768. Cost: one more
+short database read per model call.
+
+`ChatOllama` accepts `num_ctx`, so the same window is requested from Ollama, which could
+otherwise load a model with 4,096 tokens and silently drop the rest. Admins can set it per
+model: the new nullable column `llm_models.context_window` (migration `f6c3a9b7d2e5`) wins
+over what LangChain reports, for every provider.
 
 ## Production
 
@@ -133,6 +138,12 @@ No variable was added to or removed from `backend/.env` or `.env.prod`.
 
 ## Next steps
 
+- **Cache the model's window.** The summary and the call each read the credential and the
+  catalogue entry from the database. Caching the window (or the resolved configuration)
+  for the run would save one read per model call; a change in Admin must still apply to
+  the next run.
+- **Ask Ollama for the model's own limit** (`/api/show`), so a model below 32,768 does not
+  need `context_window` set by hand.
 - **Aegra 0.14.** Check that `/mcp` stays off (the key is already set and tested),
   the thread values migration, and the stricter run context.
 - **Postgres 19** and a newer Python image.

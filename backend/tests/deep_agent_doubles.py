@@ -67,7 +67,9 @@ class ScriptedProvider(BaseChatModel):
 class PanelBackend:
     def __init__(self) -> None:
         self.catalogue_urls: list[str | None] = [None]
+        # What LangChain reports for the model, and what the admin set.
         self.window: int | None = None
+        self.catalogue_window: int | None = None
         self.built: list[tuple[str, dict[str, Any]]] = []
         self.calls: list[list[BaseMessage]] = []
 
@@ -92,7 +94,7 @@ class PanelBackend:
         url = self.catalogue_urls[0]
         if len(self.catalogue_urls) > 1:
             self.catalogue_urls.pop(0)
-        return SimpleNamespace(first=lambda: (url,))
+        return SimpleNamespace(first=lambda: (url, self.catalogue_window))
 
     def build(self, model: str, **kwargs: Any) -> ScriptedProvider:
         self.built.append((model, kwargs))

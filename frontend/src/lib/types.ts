@@ -36,6 +36,8 @@ export interface ModelRead {
   provider: string
   description: string | null
   base_url: string | null
+  /** Tokens. null: the window the server knows for the model, or its default. */
+  context_window?: number | null
   is_active: boolean
   is_default: boolean
   created_at: string
@@ -49,6 +51,7 @@ export interface ModelCreate {
   provider: string
   description?: string
   base_url?: string
+  context_window?: number | null
   is_active?: boolean
   is_default?: boolean
 }
@@ -57,6 +60,7 @@ export interface ModelUpdate {
   display_name?: string
   description?: string
   base_url?: string
+  context_window?: number | null
   is_active?: boolean
   is_default?: boolean
 }

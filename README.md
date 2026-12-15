@@ -318,15 +318,21 @@ its own system prompt, not the assistant's.
 
 **Long conversations are summarized by the same model.** When a `deep_agent` conversation
 reaches 85% of the selected model's context window, that model summarizes the older
-messages and continues from the summary; the chat still shows everything. For models
-whose window is not known (Ollama, models behind a proxy) the window is taken to be
-32,000 tokens (`UNKNOWN_WINDOW` in `backend/src/agent/summarization.py`).
+messages and continues from the summary; the chat still shows everything. The window is,
+in order: `context_window` in Admin → Models, what LangChain knows about the model, or
+32,768 tokens.
 
-> **Ollama:** the server decides the real context, and loads models with only 4,096 tokens
-> on machines with less than 24 GiB of VRAM. `deep_agent`'s instructions and tools alone
-> take about 5,200, and Ollama drops what does not fit without an error. Start it with
-> `OLLAMA_CONTEXT_LENGTH=32768` or more
-> ([docs](https://docs.ollama.com/context-length)) to use `deep_agent`.
+> **Ollama and memory.** Left alone, Ollama loads models with only 4,096 tokens of context
+> on machines with less than 24 GiB of VRAM and silently drops what does not fit, while
+> `deep_agent`'s instructions and tools alone take more than that. The template therefore
+> asks for the window above (`num_ctx`, 32,768 by default) in every chat, so there is no
+> need to set `OLLAMA_CONTEXT_LENGTH`. A larger context takes more memory: `qwen3.5:0.8b`
+> went from 1.1 GB to 1.5 GB, and bigger models grow by more. If the model becomes slow or
+> does not fit (`ollama ps` shows its size and how much runs on the CPU), edit it in
+> **Admin → Models** and lower `context_window`, for example to `16384`. Keep at
+> least 8,192 for `deep_agent`: with less, it answers with an error saying the message does
+> not fit. `basic_agent` works with less. Also set it for a model whose own limit
+> is below 32,768 (`ollama show <model>`), or it will lose the start of long conversations.
 
 ---
 

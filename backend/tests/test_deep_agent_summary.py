@@ -14,8 +14,7 @@ from langchain_core.messages.utils import count_tokens_approximately
 from src.agent import model as model_module
 from src.agent import summarization
 from src.agent.deep_agent.graph import graph
-from src.agent.model import Context
-from src.agent.summarization import UNKNOWN_WINDOW
+from src.agent.model import DEFAULT_CONTEXT_WINDOW, Context
 from src.core.settings import settings
 from src.core.url_guard import UnsafeURLError
 from tests.deep_agent_doubles import (
@@ -39,10 +38,12 @@ def _history(tokens: int) -> list[AnyMessage]:
     return turn
 
 
-async def _ask(history: list[AnyMessage], **context: Any) -> dict[str, Any]:
+async def _ask(
+    history: list[AnyMessage], model: str = SELECTED, **context: Any
+) -> dict[str, Any]:
     return await graph.ainvoke(
         {"messages": [*history, HumanMessage("And now?")]},
-        context=Context(model=SELECTED, **context),
+        context=Context(model=model, **context),
     )
 
 
@@ -72,9 +73,9 @@ async def test_summarizes_before_the_selected_models_limit(
         (SMALL_WINDOW, 5_000, False),
         (LARGE_WINDOW, 100_000, False),
         (LARGE_WINDOW, 900_000, True),
-        # Unknown limit (Ollama, a proxy): the conservative fallback.
+        # Unknown limit (a proxy, a model too new): the conservative fallback.
         (None, 15_000, False),
-        (None, UNKNOWN_WINDOW - 2_000, True),
+        (None, DEFAULT_CONTEXT_WINDOW - 2_000, True),
     ],
 )
 async def test_the_trigger_follows_the_models_window(
@@ -159,3 +160,32 @@ async def test_the_subagent_is_configured_from_the_selected_model_too(
     # Main agent, subagent, main agent again.
     assert len(used) == 3  # noqa: PLR2004
     assert all(isinstance(model, ScriptedProvider) for model in used)
+
+
+@pytest.mark.parametrize(
+    ("catalogue_window", "num_ctx"),
+    [(None, DEFAULT_CONTEXT_WINDOW), (SMALL_WINDOW, SMALL_WINDOW)],
+)
+async def test_ollama_gets_the_window_the_summary_uses(
+    panel: PanelBackend, catalogue_window: int | None, num_ctx: int
+) -> None:
+    panel.catalogue_window = catalogue_window
+
+    await _ask(_history(num_ctx - 2000), model="ollama:qwen")
+
+    assert len(panel.calls) == 2  # noqa: PLR2004
+    assert all(count_tokens_approximately(c) < num_ctx for c in panel.calls)
+    assert [kwargs["num_ctx"] for _, kwargs in panel.built] == [num_ctx]
+
+
+async def test_the_catalogue_window_wins_over_the_reported_one(
+    panel: PanelBackend,
+) -> None:
+    panel.window = LARGE_WINDOW
+    panel.catalogue_window = SMALL_WINDOW
+
+    await _ask(_history(SMALL_WINDOW - 1000))
+
+    assert len(panel.calls) == 2  # noqa: PLR2004
+    # Only Ollama takes num_ctx.
+    assert all("num_ctx" not in kwargs for _, kwargs in panel.built)

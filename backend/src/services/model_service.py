@@ -71,6 +71,7 @@ class ModelService:
             provider=data.provider,
             description=data.description,
             base_url=data.base_url,
+            context_window=data.context_window,
             is_active=data.is_active,
             is_default=False,
         )
