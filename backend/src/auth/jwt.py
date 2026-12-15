@@ -3,8 +3,8 @@
 import uuid
 from typing import Any
 
+import jwt
 from aegra_api.core.orm import get_session
-from jose import JWTError, jwt
 from langgraph_sdk import Auth
 from sqlalchemy import select
 
@@ -84,7 +84,7 @@ async def authenticate(headers: dict[str, str]) -> dict[str, object]:
             settings.jwt_secret_key,
             algorithms=[settings.jwt_algorithm],
         )
-    except JWTError as err:
+    except jwt.PyJWTError as err:
         raise Auth.exceptions.HTTPException(
             status_code=401, detail="Invalid or expired token"
         ) from err
