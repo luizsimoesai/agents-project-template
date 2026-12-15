@@ -225,6 +225,20 @@ test.describe("isolation between users", () => {
     expect.soft((await alice.api.get(`/assistants/${fake.assistant_id}`)).status()).toBe(404)
   })
 
+  // Not a tenant boundary, but the same risk: server features nobody uses here
+  // that would let any signed-in user make the server call a URL (webhooks) or
+  // reach the agents by another door (MCP, on by default from Aegra 0.14).
+  test("webhooks and the MCP endpoint are off", async () => {
+    const run = await bob.api.post(`/threads/${randomUUID()}/runs`, {
+      data: { assistant_id: bobAssistant, input: SAY_HI, webhook: "https://example.com/hook", if_not_exists: "create" },
+    })
+    expect(run.status()).toBe(422)
+    expect(await run.text()).toContain("Webhooks are disabled")
+    for (const method of ["GET", "POST"]) {
+      expect((await bob.api.fetch("/mcp", { method })).status(), `${method} /mcp`).toBe(404)
+    }
+  })
+
   test("the key-value store and cron jobs are private", async () => {
     const put = await alice.api.put("/store/items", {
       data: { namespace: ["notes"], key: "secret", value: { text: "Alice's note" } },
