@@ -3,7 +3,13 @@
 Notable changes to this template. To move an existing install to a new version, follow
 [Upgrading an existing install](README.md#upgrading-an-existing-install).
 
-## Unreleased
+## v0.2.0 (2026-12-15)
+
+A security and dependency release for the backend. The chat looks the same.
+
+**Before you upgrade:** back up the database (`make prod-up` now does it for you) and keep
+a copy of `.env.prod`. Aegra's migrations cannot be undone, so going back means restoring
+that backup. No variable was added to or removed from `backend/.env` or `.env.prod`.
 
 ### Security
 
@@ -23,8 +29,8 @@ more than one user.**
   `/runs/crons` on Aegra 0.9.18 and later.
 - **Fix:** Aegra 0.13.3. `frontend/e2e/isolation.spec.ts` fails on 0.9.20, passes on
   0.13.3, and runs in CI.
-- **Was it used?** This query only reads. It lists the runs still in the database that used someone else's
-  assistant. Runs of deleted conversations or assistants are not there.
+- **Was it used?** This query only reads. It lists the runs still in the database that used
+  someone else's assistant. Runs of deleted conversations or assistants are not there.
 
   ```sql
   SELECT r.created_at, r.user_id AS ran_by, a.user_id AS owner, a.name
@@ -54,6 +60,17 @@ fixed in 0.13.1).
 - **Fix:** `"disable_webhooks": true` under `http` in `backend/aegra.json`. Requests that
   set a webhook now get a 422. If you cannot upgrade yet, add that line.
 
+### Added
+
+- **A clear error in the chat for a model that was shut down**, with its name, the date and
+  the replacement its provider suggests, instead of a generic failure.
+- **Admin → Models warns about announced shutdowns** and counts the assistants, of every
+  user, that still use each model. Nothing is changed automatically.
+- **`context_window` per model** (optional, Admin → Models). It adds a nullable column to
+  `llm_models`; the migration runs on upgrade and changes no saved value.
+- **`make prod-up` backs up an existing database before migrating it.** If the backup
+  fails, the old version is started again and nothing is migrated.
+
 ### Fixed
 
 - **Delegated tasks use the conversation's model.** The `deep_agent` subagent always
@@ -76,10 +93,8 @@ fixed in 0.13.1).
   OpenAI stops serving `gpt-4o` and `gpt-4o-mini`, offered until now, on **2027-01-14**.
   Saved models, assistants and conversations are not changed: if you use one of them, add a
   replacement in Admin → Models and update your assistants before that date.
-- Models have an optional `context_window` (Admin → Models). It adds a nullable column to
-  `llm_models`; the migration runs on upgrade and changes no saved value.
-- `make prod-up` backs up an existing database before migrating it.
-- Admin → Models warns about saved models their provider is shutting down.
+- Aegra 0.9.20 → 0.13.3, LangChain 1.2 → 1.7, LangGraph 1.1 → 1.3, DeepAgents 0.5 → 0.7.
+- Node 24 LTS in CI and the production image (22.22.2 or later also works locally).
 - JWTs are handled by PyJWT instead of python-jose. Existing sessions stay valid.
-- Dependency versions and breaking changes:
+- All versions and breaking changes:
   [docs/upgrade-2026-12.md](docs/upgrade-2026-12.md).

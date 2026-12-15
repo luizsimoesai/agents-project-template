@@ -8,7 +8,8 @@ The work is split into two branches:
 
 1. `chore/backend-security-upgrades`: backend, authentication, model catalogue,
    production scripts. Mergeable on its own.
-2. `chore/assistant-ui-and-upgrades`: frontend dependencies and the new chat.
+2. `chore/assistant-ui-and-upgrades`: frontend dependencies and the new chat. It starts
+   from `main` once the first branch (v0.2.0) is merged.
 
 Versions were looked up on 2026-12-15. **M** marks a major version, or a 0.x minor
 with breaking changes.
@@ -134,6 +135,8 @@ running the new `make prod-up` over it: old access and refresh tokens were accep
 replayed refresh token was refused, the old conversation opened and continued with a
 tool call, and the backup restored into an empty database. With a backup forced to
 fail, the old version came back and nothing was migrated.
+
+This project adds one migration, a nullable column (`llm_models.context_window`).
 
 No variable was added to or removed from `backend/.env` or `.env.prod`.
 
