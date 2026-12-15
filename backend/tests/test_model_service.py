@@ -38,22 +38,22 @@ async def test_create_model_success(mock_session, model_factory):
     service = ModelService(mock_session)
 
     data = ModelCreate(
-        display_name="GPT-4o",
-        model_id="openai/gpt-4o",
+        display_name="GPT-6.2 Sol",
+        model_id="openai/gpt-6.2-sol",
         provider="openai",
     )
     result = await service.create_model(data)
 
     mock_session.add.assert_called_once()
     mock_session.commit.assert_awaited()
-    assert result.display_name == "GPT-4o"
-    assert result.model_id == "openai/gpt-4o"
+    assert result.display_name == "GPT-6.2 Sol"
+    assert result.model_id == "openai/gpt-6.2-sol"
 
 
 async def test_create_model_with_is_default_calls_set_default(
     mock_session, model_factory
 ):
-    m = model_factory(model_id="openai/gpt-4o", is_active=True)
+    m = model_factory(model_id="openai/gpt-6.2-sol", is_active=True)
     _make_refresh_side_effect(mock_session)
     mock_session.execute.side_effect = [
         MagicMock(),  # UPDATE is_default=False
@@ -63,8 +63,8 @@ async def test_create_model_with_is_default_calls_set_default(
     service = ModelService(mock_session)
 
     data = ModelCreate(
-        display_name="GPT-4o",
-        model_id="openai/gpt-4o",
+        display_name="GPT-6.2 Sol",
+        model_id="openai/gpt-6.2-sol",
         provider="openai",
         is_default=True,
     )
@@ -79,14 +79,14 @@ async def test_create_model_with_is_default_calls_set_default(
 
 
 async def test_get_model_found(mock_session, model_factory):
-    m = model_factory(display_name="Claude", model_id="anthropic/claude-sonnet-4-6")
+    m = model_factory(display_name="Claude", model_id="anthropic/claude-sonnet-5-5")
     mock_session.execute.return_value = _make_execute_result([m])
     service = ModelService(mock_session)
 
     result = await service.get_model(m.id)
 
     assert result.display_name == "Claude"
-    assert result.model_id == "anthropic/claude-sonnet-4-6"
+    assert result.model_id == "anthropic/claude-sonnet-5-5"
 
 
 async def test_get_model_not_found_raises_404(mock_session):
@@ -103,19 +103,19 @@ async def test_get_model_not_found_raises_404(mock_session):
 
 
 async def test_list_active_models_excludes_inactive(mock_session, model_factory):
-    active = model_factory(model_id="openai/gpt-4o", is_active=True)
+    active = model_factory(model_id="openai/gpt-6.2-sol", is_active=True)
     mock_session.execute.return_value = _make_execute_result([active])
     service = ModelService(mock_session)
 
     result = await service.list_active_models()
 
     assert len(result) == 1
-    assert result[0].model_id == "openai/gpt-4o"
+    assert result[0].model_id == "openai/gpt-6.2-sol"
 
 
 async def test_list_all_models_returns_all(mock_session, model_factory):
     models = [
-        model_factory(model_id="openai/gpt-4o", is_active=True),
+        model_factory(model_id="openai/gpt-6.2-sol", is_active=True),
         model_factory(model_id="openai/gpt-3.5-turbo", is_active=False),
     ]
     mock_session.execute.return_value = _make_execute_result(models)
@@ -225,8 +225,8 @@ async def test_apply_models_is_idempotent_and_moves_default(
     """Existing model_ids are not re-inserted; the default moves to the chosen one."""
     from src.schemas.setup import CatalogEntryIn  # noqa: PLC0415
 
-    existing = model_factory(model_id="openai:gpt-4o", is_default=True)
-    chosen = model_factory(model_id="openai:gpt-4o-mini")
+    existing = model_factory(model_id="openai:gpt-6.2-sol", is_default=True)
+    chosen = model_factory(model_id="openai:gpt-6-luna")
     _make_refresh_side_effect(mock_session)
     lookups = iter(
         [
@@ -240,16 +240,16 @@ async def test_apply_models_is_idempotent_and_moves_default(
     mock_session.execute.side_effect = lambda *_a, **_k: next(lookups)
     entries = [
         CatalogEntryIn(
-            model_id="openai:gpt-4o", display_name="GPT-4o", provider="openai"
+            model_id="openai:gpt-6.2-sol", display_name="GPT-6.2 Sol", provider="openai"
         ),
         CatalogEntryIn(
-            model_id="openai:gpt-4o-mini", display_name="GPT-4o mini", provider="openai"
+            model_id="openai:gpt-6-luna", display_name="GPT-6 Luna", provider="openai"
         ),
     ]
     service = ModelService(mock_session)
-    await service.apply_models(entries, "openai:gpt-4o-mini")
+    await service.apply_models(entries, "openai:gpt-6-luna")
     added = [c.args[0].model_id for c in mock_session.add.call_args_list]
-    assert added == ["openai:gpt-4o-mini"]
+    assert added == ["openai:gpt-6-luna"]
 
 
 async def test_apply_models_rejects_default_outside_selection(mock_session):
@@ -257,7 +257,7 @@ async def test_apply_models_rejects_default_outside_selection(mock_session):
 
     entries = [
         CatalogEntryIn(
-            model_id="openai:gpt-4o", display_name="GPT-4o", provider="openai"
+            model_id="openai:gpt-6.2-sol", display_name="GPT-6.2 Sol", provider="openai"
         )
     ]
     with pytest.raises(HTTPException) as exc:

@@ -10,33 +10,33 @@
 # preselects the first remaining entry as the default.
 
 models:
-  - display_name: "Claude Sonnet 4.6"
-    model_id: "anthropic:claude-sonnet-4-6"
+  - display_name: "Claude Sonnet 5.5"
+    model_id: "anthropic:claude-sonnet-5-5"
     provider: "anthropic"
-    description: "Anthropic's flagship balanced reasoning model"
+    description: "Anthropic's balanced model for everyday and agent work"
     is_default: true
 
-  - display_name: "Claude Haiku 4.5"
-    model_id: "anthropic:claude-haiku-4-5"
+  - display_name: "Claude Haiku 5.5"
+    model_id: "anthropic:claude-haiku-5-5"
     provider: "anthropic"
     description: "Faster, cheaper Claude for high-volume workloads"
 
-  - display_name: "GPT-4o"
-    model_id: "openai:gpt-4o"
+  - display_name: "GPT-6.2 Sol"
+    model_id: "openai:gpt-6.2-sol"
     provider: "openai"
-    description: "OpenAI's flagship multimodal model"
+    description: "OpenAI's model for complex reasoning and agent work"
 
-  - display_name: "GPT-4o mini"
-    model_id: "openai:gpt-4o-mini"
+  - display_name: "GPT-6 Luna"
+    model_id: "openai:gpt-6-luna"
     provider: "openai"
     description: "Affordable, fast OpenAI option"
 
-  - display_name: "Claude Sonnet 4.6 (OpenRouter)"
-    model_id: "openrouter:anthropic/claude-sonnet-4.6"
+  - display_name: "Claude Sonnet 5.5 (OpenRouter)"
+    model_id: "openrouter:anthropic/claude-sonnet-5.5"
     provider: "openrouter"
     description: "Claude Sonnet through OpenRouter"
 
-  - display_name: "GPT-4o mini (OpenRouter)"
-    model_id: "openrouter:openai/gpt-4o-mini"
+  - display_name: "GPT-6 Luna (OpenRouter)"
+    model_id: "openrouter:openai/gpt-6-luna"
     provider: "openrouter"
-    description: "Affordable GPT-4o mini through OpenRouter"
+    description: "Affordable GPT-6 Luna through OpenRouter"

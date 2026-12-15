@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from src.schemas.llm_model import ModelRead
+from src.services.catalog import catalogue_path, load_seed_catalogue
 from src.services.model_retirement import find_retirement
 
 _BEFORE = date(2026, 12, 15)
@@ -49,3 +50,9 @@ def test_no_warning_when_another_server_answers(model_factory) -> None:
     """With a base_url the model runs somewhere with its own schedule."""
     model = model_factory(model_id="openai:gpt-4o", base_url="https://llm.example.com")
     assert ModelRead.model_validate(model).retirement is None
+
+
+def test_the_curated_catalogue_offers_no_model_being_shut_down() -> None:
+    entries = load_seed_catalogue(catalogue_path("DEVELOPMENT"))
+    retiring = [e["model_id"] for e in entries if find_retirement(str(e["model_id"]))]
+    assert retiring == []

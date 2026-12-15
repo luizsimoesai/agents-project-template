@@ -26,6 +26,7 @@ frontend tests and 9 browser tests passed.
 | Chat adapter | `@assistant-ui/react-langgraph` | Broader feature set than `react-langchain` (0.0.x), which also needs `@langchain/react` 1.x while 2.x is current. Keeps the same `/runs/stream` transport. |
 | `deep_agent` planning | `TodoListMiddleware` added explicitly | DeepAgents 0.7 removed `write_todos` from its defaults. |
 | Aegra webhooks and MCP | Off (`disable_webhooks`, `disable_mcp` in `aegra.json`) | Nothing here uses them. From Aegra 0.12 on, a webhook makes the server call a URL chosen by any signed-in user, outside `url_guard`. |
+| Model catalogue | `claude-sonnet-5-5` (default), `claude-haiku-5-5`, `gpt-6.2-sol`, `gpt-6-luna`; OpenRouter: `anthropic/claude-sonnet-5.5`, `openai/gpt-6-luna` | OpenAI shuts `gpt-4o` and `gpt-4o-mini` down on 2027-01-14. OpenAI and Anthropic ids were checked in their documentation, OpenRouter's in its public API. There is no `gpt-6.2-luna`. |
 | JWT library | `python-jose` → PyJWT | No `python-jose` release since May 2025. Same algorithm, claims and key, so sessions survive. |
 | Postgres | Stays on 18 | 19 needs a data migration. |
 | Python | Stays on 3.12 | Not needed by any upgrade. |

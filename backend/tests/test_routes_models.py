@@ -33,8 +33,8 @@ def _make_user_read(**kwargs) -> UserRead:
 def _make_model_read(**kwargs) -> ModelRead:
     return ModelRead(
         id=kwargs.get("id", uuid.uuid4()),
-        display_name=kwargs.get("display_name", "GPT-4o"),
-        model_id=kwargs.get("model_id", "openai/gpt-4o"),
+        display_name=kwargs.get("display_name", "GPT-6.2 Sol"),
+        model_id=kwargs.get("model_id", "openai/gpt-6.2-sol"),
         provider=kwargs.get("provider", "openai"),
         description=None,
         base_url=None,
@@ -79,7 +79,7 @@ async def test_list_active_models_returns_active_only(test_app):
     assert res.status_code == _HTTP_200
     data = res.json()
     assert len(data) == 1
-    assert data[0]["model_id"] == "openai/gpt-4o"
+    assert data[0]["model_id"] == "openai/gpt-6.2-sol"
 
 
 # ── GET /api/v1/models/all ────────────────────────────────────────────────────
@@ -131,7 +131,7 @@ async def test_create_model_requires_admin(test_app):
             "/api/v1/models",
             json={
                 "display_name": "X",
-                "model_id": "openai/gpt-4o",
+                "model_id": "openai/gpt-6.2-sol",
                 "provider": "openai",
             },
             headers={"Authorization": "Bearer fake"},
@@ -153,14 +153,14 @@ async def test_create_model_success(test_app):
         res = await client.post(
             "/api/v1/models",
             json={
-                "display_name": "GPT-4o",
-                "model_id": "openai/gpt-4o",
+                "display_name": "GPT-6.2 Sol",
+                "model_id": "openai/gpt-6.2-sol",
                 "provider": "openai",
             },
         )
 
     assert res.status_code == _HTTP_201
-    assert res.json()["model_id"] == "openai/gpt-4o"
+    assert res.json()["model_id"] == "openai/gpt-6.2-sol"
 
 
 # ── DELETE /api/v1/models/{id} ────────────────────────────────────────────────

@@ -137,13 +137,13 @@ async def test_catalog_filtered_by_configured_providers(
 async def test_catalog_marks_already_added(
     client: httpx.AsyncClient, models: AsyncMock, model_factory: Any
 ) -> None:
-    existing = model_factory(model_id="openai:gpt-4o")
+    existing = model_factory(model_id="openai:gpt-6.2-sol")
     existing.created_at = existing.updated_at = datetime(2026, 1, 1, tzinfo=UTC)
     models.list_all_models.return_value = [existing]
     entries = {
         e["model_id"]: e for e in (await client.get("/api/v1/setup/catalog")).json()
     }
-    assert entries["openai:gpt-4o"]["already_added"] is True
+    assert entries["openai:gpt-6.2-sol"]["already_added"] is True
 
 
 async def test_catalog_adds_ollama_entry(
@@ -208,12 +208,12 @@ async def test_models_default_must_be_selected(
     body = {
         "models": [
             {
-                "model_id": "openai:gpt-4o",
-                "display_name": "GPT-4o",
+                "model_id": "openai:gpt-6.2-sol",
+                "display_name": "GPT-6.2 Sol",
                 "provider": "openai",
             }
         ],
-        "default_model_id": "openai:gpt-4o-mini",
+        "default_model_id": "openai:gpt-6-luna",
     }
     resp = await client.post("/api/v1/setup/models", json=body)
     assert resp.status_code == 422  # noqa: PLR2004
@@ -224,18 +224,18 @@ async def test_models_applies(client: httpx.AsyncClient, models: AsyncMock) -> N
     body = {
         "models": [
             {
-                "model_id": "openai:gpt-4o",
-                "display_name": "GPT-4o",
+                "model_id": "openai:gpt-6.2-sol",
+                "display_name": "GPT-6.2 Sol",
                 "provider": "openai",
             }
         ],
-        "default_model_id": "openai:gpt-4o",
+        "default_model_id": "openai:gpt-6.2-sol",
     }
     resp = await client.post("/api/v1/setup/models", json=body)
     assert resp.status_code == 200  # noqa: PLR2004
     entries, default = models.apply_models.call_args.args
-    assert [e.model_id for e in entries] == ["openai:gpt-4o"]
-    assert default == "openai:gpt-4o"
+    assert [e.model_id for e in entries] == ["openai:gpt-6.2-sol"]
+    assert default == "openai:gpt-6.2-sol"
 
 
 BANNER = "No account exists. The first person to open /setup becomes admin."

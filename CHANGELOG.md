@@ -71,6 +71,11 @@ fixed in 0.13.1).
 
 ### Changed
 
+- **The setup wizard offers current models:** Claude Sonnet 5.5 (default), Claude Haiku
+  5.5, GPT-6.2 Sol and GPT-6 Luna, plus Sonnet 5.5 and GPT-6 Luna through OpenRouter.
+  OpenAI stops serving `gpt-4o` and `gpt-4o-mini`, offered until now, on **2027-01-14**.
+  Saved models, assistants and conversations are not changed: if you use one of them, add a
+  replacement in Admin → Models and update your assistants before that date.
 - Models have an optional `context_window` (Admin → Models). It adds a nullable column to
   `llm_models`; the migration runs on upgrade and changes no saved value.
 - `make prod-up` backs up an existing database before migrating it.

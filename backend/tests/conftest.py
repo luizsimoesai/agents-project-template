@@ -121,7 +121,7 @@ def model_factory():
     def make(**kwargs: Any) -> LLMModel:
         defaults: dict[str, Any] = {
             "display_name": "Test Model",
-            "model_id": "openai/gpt-4o",
+            "model_id": "openai/gpt-6.2-sol",
             "provider": "openai",
             "description": None,
             "base_url": None,

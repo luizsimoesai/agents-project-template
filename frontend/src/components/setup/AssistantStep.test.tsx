@@ -5,8 +5,8 @@ import { AssistantStep } from "./AssistantStep"
 import { json, renderSetup } from "./test-utils"
 
 const MODELS = [
-  { id: "1", display_name: "GPT-4o", model_id: "openai:gpt-4o", provider: "openai", description: null, base_url: null, is_active: true, is_default: false, created_at: "", updated_at: "" },
-  { id: "2", display_name: "GPT-4o mini", model_id: "openai:gpt-4o-mini", provider: "openai", description: null, base_url: null, is_active: true, is_default: true, created_at: "", updated_at: "" },
+  { id: "1", display_name: "GPT-6.2 Sol", model_id: "openai:gpt-6.2-sol", provider: "openai", description: null, base_url: null, is_active: true, is_default: false, created_at: "", updated_at: "" },
+  { id: "2", display_name: "GPT-6 Luna", model_id: "openai:gpt-6-luna", provider: "openai", description: null, base_url: null, is_active: true, is_default: true, created_at: "", updated_at: "" },
 ]
 
 afterEach(() => vi.unstubAllGlobals())
@@ -40,7 +40,7 @@ describe("AssistantStep", () => {
     const posted = stub()
     const onDone = vi.fn()
     renderSetup(<AssistantStep onDone={onDone} />)
-    await screen.findAllByText("GPT-4o mini")
+    await screen.findAllByText("GPT-6 Luna")
     await userEvent.type(screen.getByLabelText("Name"), "Helper")
     await userEvent.click(screen.getByRole("button", { name: "Create assistant" }))
     await waitFor(() => expect(onDone).toHaveBeenCalledWith({ id: "asst-1", name: "Helper" }))
@@ -48,7 +48,7 @@ describe("AssistantStep", () => {
     expect(body.graph_id).toBe("basic_agent")
     // Aegra rejects configurable + context together; the model lives in context.
     expect(body.config).toBeUndefined()
-    expect((body.context as Record<string, unknown>).model).toBe("openai:gpt-4o-mini")
+    expect((body.context as Record<string, unknown>).model).toBe("openai:gpt-6-luna")
   })
 
   it("can be skipped", async () => {

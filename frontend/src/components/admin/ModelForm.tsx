@@ -136,7 +136,7 @@ export function ModelForm({ open, onClose, model }: ModelFormProps) {
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 mt-2">
           <div className="space-y-1">
             <Label className="font-mono text-xs">display_name</Label>
-            <Input {...register("display_name")} placeholder="Claude Sonnet 4.6" />
+            <Input {...register("display_name")} placeholder="Claude Sonnet 5.5" />
             {errors.display_name && (
               <p className="text-xs text-destructive">{errors.display_name.message}</p>
             )}
@@ -146,7 +146,7 @@ export function ModelForm({ open, onClose, model }: ModelFormProps) {
             <Label className="font-mono text-xs">model_id</Label>
             <Input
               {...register("model_id")}
-              placeholder="anthropic/claude-sonnet-4-6"
+              placeholder="anthropic/claude-sonnet-5-5"
               className="font-mono text-sm"
               disabled={!!model}
             />
@@ -157,7 +157,7 @@ export function ModelForm({ open, onClose, model }: ModelFormProps) {
               (anthropic, openai, ollama, openrouter), not the vendor&apos;s
               catalog label. For OpenRouter, keep their slug after the prefix:{" "}
               <code className="font-mono text-foreground/70">
-                openrouter/openai/gpt-4.1-mini
+                openrouter/openai/gpt-6-luna
               </code>
               .
             </p>

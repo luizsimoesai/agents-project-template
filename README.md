@@ -295,15 +295,15 @@ curl -X POST http://localhost:2026/assistants \
     "graph_id": "basic_agent",
     "name": "My Agent",
     "context": {
-      "model": "anthropic:claude-sonnet-4-6",
+      "model": "anthropic:claude-sonnet-5-5",
       "system_prompt": "You are a helpful assistant."
     }
   }'
 ```
 
 Models accept both the `provider/model` and `provider:model` forms, e.g.:
-- `"anthropic:claude-sonnet-4-6"`
-- `"openai:gpt-4o-mini"`
+- `"anthropic:claude-sonnet-5-5"`
+- `"openai:gpt-6-luna"`
 - `"ollama/llama3:8b"` (requires a local Ollama)
 
 The model must be active in Admin → Models (or be the `MODEL` default); otherwise the run

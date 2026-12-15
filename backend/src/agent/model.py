@@ -26,7 +26,7 @@ from src.services.credential_service import (
 
 # Placeholder for the graphs' static `model=`: configurable_model replaces it on
 # every call. Kept equal to the default in seeds/models.yaml (tested).
-DEFAULT_MODEL = "anthropic:claude-sonnet-4-6"
+DEFAULT_MODEL = "anthropic:claude-sonnet-5-5"
 
 # Context window, in tokens, assumed when neither the catalogue nor LangChain
 # knows the model's. Ollama is asked for this much (num_ctx): left alone it may
