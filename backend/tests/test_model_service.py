@@ -304,3 +304,26 @@ async def test_update_model_clears_the_context_window_only_when_sent(
 def test_context_window_out_of_range_is_refused(value):
     with pytest.raises(ValidationError):
         ModelUpdate(context_window=value)
+
+
+# ---------------------------------------------------------------------------
+# retiring_model_usage
+# ---------------------------------------------------------------------------
+
+
+async def test_counts_assistants_on_retiring_models(mock_session):
+    assistants = MagicMock()
+    assistants.all.return_value = [
+        ("openai:gpt-4o", 2),
+        ("openai/gpt-4o", 1),  # same model, the other id format
+        ("openai:gpt-6-luna", 5),  # no shutdown announced
+        ("openai:gpt-4.1", 4),  # answered by another server, see below
+    ]
+    with_base_url = MagicMock()
+    with_base_url.all.return_value = [("openai:gpt-4.1",)]
+    mock_session.execute.side_effect = [assistants, with_base_url]
+
+    usage = await ModelService(mock_session).retiring_model_usage()
+
+    assert [(u.model_id, u.assistants) for u in usage] == [("openai:gpt-4o", 3)]
+    assert usage[0].retirement.replacement == "gpt-6-luna"

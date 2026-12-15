@@ -218,3 +218,13 @@ async def test_update_model_success(test_app):
 
     assert res.status_code == _HTTP_200
     assert res.json()["display_name"] == "Updated Name"
+
+
+# ── GET /api/v1/models/retiring-usage ─────────────────────────────────────────
+
+
+async def test_retiring_usage_is_admin_only(test_app):
+    test_app.dependency_overrides[get_current_admin] = _raise_forbidden
+    async with _async_client(test_app) as client:
+        res = await client.get("/api/v1/models/retiring-usage")
+    assert res.status_code == _HTTP_403

@@ -16,8 +16,10 @@ const RETIRING = {
   },
 }
 
-function renderWith(models: unknown[]) {
-  const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => json(models))
+function renderWith(models: unknown[], usage: unknown[] = []) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) =>
+    json(String(input).endsWith("/retiring-usage") ? usage : models),
+  )
   vi.stubGlobal("fetch", fetchMock)
   renderSetup(<AdminModelTable />)
   return fetchMock
@@ -38,6 +40,28 @@ describe("AdminModelTable", () => {
     expect(within(screen.getByRole("row", { name: /Old/ })).getByText("Shuts down Jan 14, 2027")).toBeInTheDocument()
     expect(within(screen.getByRole("row", { name: /Current/ })).queryByText(/Shuts? down/)).toBeNull()
     expect(fetchMock.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true)
+  })
+
+  it("counts the assistants on a retiring model, also when it left the catalogue", async () => {
+    const usage = (model_id: string, assistants: number) => ({
+      model_id, assistants, retirement: RETIRING.retirement,
+    })
+    renderWith(
+      [CURRENT, { ...RETIRING, model_id: "openai/gpt-4o" }],
+      [usage("openai:gpt-4o", 3), usage("openai:gpt-4.1", 1)],
+    )
+
+    const items = within(await screen.findByRole("region", { name: "Model shutdowns" }))
+    await items.findByText(/3 assistants use it/)
+    const rows = items.getAllByRole("listitem").map((li) => li.textContent)
+    expect(rows).toHaveLength(2)
+    expect(rows.find((r) => r?.startsWith("openai:gpt-4o:"))).toContain("3 assistants use it.")
+    expect(rows.find((r) => r?.startsWith("openai:gpt-4.1:"))).toContain("1 assistant uses it.")
+  })
+
+  it("says when no assistant uses it", async () => {
+    renderWith([RETIRING])
+    expect(await screen.findByText(/No assistant uses it/)).toBeInTheDocument()
   })
 
   it("uses the past tense after the date", async () => {

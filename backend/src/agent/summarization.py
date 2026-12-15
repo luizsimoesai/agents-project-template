@@ -16,7 +16,11 @@ from langchain.agents.middleware.summarization import ContextSize
 from langchain.agents.middleware.types import ExtendedModelResponse
 from langchain_core.language_models import BaseChatModel
 
-from src.agent.model import DEFAULT_CONTEXT_WINDOW, load_selected_model
+from src.agent.model import (
+    DEFAULT_CONTEXT_WINDOW,
+    explain_shutdown,
+    load_selected_model,
+)
 
 # DeepAgents' own fractions for models whose window is known.
 _TRIGGER = 0.85
@@ -65,10 +69,12 @@ class SelectedModelSummarization(AgentMiddleware[Any, Any, Any]):
         request: ModelRequest[Any],
         handler: Callable[[ModelRequest[Any]], Awaitable[ModelResponse[Any]]],
     ) -> ModelResponse[Any] | ExtendedModelResponse[Any]:
-        model = await load_selected_model(request.runtime.context)
+        ctx: Any = request.runtime.context
+        cfg, model = await load_selected_model(ctx)
         summarizer = _summarizer(model, self._backend)
         result: ModelResponse[Any] | ExtendedModelResponse[Any]
-        result = await summarizer.awrap_model_call(
-            request.override(model=model), handler
-        )
+        with explain_shutdown(ctx.model, cfg):
+            result = await summarizer.awrap_model_call(
+                request.override(model=model), handler
+            )
         return result

@@ -10,3 +10,11 @@ class ModelRetirement(BaseModel):
     replacement: str
     source: str
     shut_down: bool
+
+
+class RetiringModelUsage(BaseModel):
+    """How many assistants still use a model with an announced shutdown."""
+
+    model_id: str
+    assistants: int
+    retirement: ModelRetirement

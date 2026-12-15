@@ -5,7 +5,8 @@ from __future__ import annotations
 import hashlib
 import os
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Annotated, Any, NamedTuple, cast
 
@@ -23,6 +24,7 @@ from src.services.credential_service import (
     CredentialSource,
     ResolvedCredential,
 )
+from src.services.model_retirement import find_retirement
 
 # Placeholder for the graphs' static `model=`: configurable_model replaces it on
 # every call. Kept equal to the default in seeds/models.yaml (tested).
@@ -113,6 +115,38 @@ class ModelNotAvailableError(Exception):
             f"Model '{model_id}' is not available. "
             "An admin can add it in Admin → Models."
         )
+
+
+class ModelShutDownError(Exception):
+    """Replaces the provider's refusal once the announced shutdown has passed."""
+
+    def __init__(self, model_id: str, replacement: str) -> None:
+        super().__init__(
+            f"Model '{model_id}' was shut down by its provider, "
+            f"which suggests '{replacement}'. Pick another model."
+        )
+
+
+# How providers refuse a model that no longer exists.
+_MODEL_GONE = frozenset({403, 404, 410})
+
+
+@contextmanager
+def explain_shutdown(model_id: str, cfg: ModelConfig) -> Iterator[None]:
+    """Turn the provider's refusal of a retired model into ModelShutDownError.
+
+    The call is still made: if the provider postponed the shutdown, the model
+    keeps working. A custom base URL has its own schedule.
+    """
+    try:
+        yield
+    except Exception as err:
+        if cfg.base_url or getattr(err, "status_code", None) not in _MODEL_GONE:
+            raise
+        retirement = find_retirement(model_id)
+        if retirement is None or not retirement.shut_down:
+            raise
+        raise ModelShutDownError(model_id, retirement.replacement) from err
 
 
 _CACHE_SIZE = 32
@@ -235,13 +269,16 @@ async def resolve_model_config(ctx: Context) -> ModelConfig:
     )
 
 
-async def load_selected_model(ctx: Context | None) -> BaseChatModel:
-    """The model picked for this run, ready to call."""
+async def load_selected_model(
+    ctx: Context | None,
+) -> tuple[ModelConfig, BaseChatModel]:
+    """The model picked for this run, ready to call, and its configuration."""
     if not ctx or not ctx.model:
         raise ValueError(
             "No model configured. Set MODEL in .env or pass via config.configurable."
         )
-    return _load(await resolve_model_config(ctx))
+    cfg = await resolve_model_config(ctx)
+    return cfg, _load(cfg)
 
 
 @wrap_model_call  # type: ignore[arg-type]
@@ -250,10 +287,11 @@ async def configurable_model(
     handler: Callable[[ModelRequest], ModelResponse],
 ) -> ModelResponse:
     ctx: Any = request.runtime.context
-    model = await load_selected_model(ctx)
-    response: ModelResponse = await handler(  # type: ignore[misc]
-        request.override(model=model)
-    )
+    cfg, model = await load_selected_model(ctx)
+    with explain_shutdown(ctx.model, cfg):
+        response: ModelResponse = await handler(  # type: ignore[misc]
+            request.override(model=model)
+        )
     # Stamp the user-chosen model id on each AIMessage so the UI can show
     # per-message badges in the chat history. We don't overwrite a value
     # the handler may have set, and we only touch AIMessages.

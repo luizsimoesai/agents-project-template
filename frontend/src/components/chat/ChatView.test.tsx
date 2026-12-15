@@ -157,6 +157,27 @@ describe("ChatView model switching", () => {
 })
 
 describe("ChatView run errors", () => {
+  it("names a shut down model and its replacement", async () => {
+    const [sonnet] = models
+    sonnet!.retirement = { date: "2027-01-14", replacement: "new-model", source: "", shut_down: true }
+    try {
+      wrap(<ChatView threadId="t1" assistant={assistant} />)
+      await waitFor(() =>
+        expect(screen.getByRole("combobox")).toHaveTextContent("anthropic:claude-sonnet-5-5"),
+      )
+      await userEvent.type(screen.getByRole("textbox"), "hi{Enter}")
+      const err = new Error("ModelShutDownError: execution failed")
+      act(() => streamOptions.onError?.(err))
+
+      const alert = await screen.findByRole("alert")
+      expect(alert).toHaveTextContent("anthropic:claude-sonnet-5-5 was shut down")
+      expect(alert).toHaveTextContent("suggests new-model")
+      expect(toastErrorMock).toHaveBeenCalledWith(alert.textContent)
+    } finally {
+      delete sonnet!.retirement
+    }
+  })
+
   it("shows a readable, persistent error and clears it on the next message", async () => {
     wrap(<ChatView threadId="t1" assistant={assistant} />)
     await waitFor(() => expect(streamOptions.onError).toBeDefined())

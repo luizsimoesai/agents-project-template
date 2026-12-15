@@ -496,7 +496,8 @@ skips the dump.
     -H 'content-type: application/json' -d '{}'
   ```
 
-- **Admin → Models** shows no shutdown warning. The template never changes saved models:
+- **Admin → Models** shows no shutdown warning (it also counts the assistants using each
+  model). The template never changes saved models:
   add the replacement yourself, then update the assistants that used the old one.
 
 ### Going back

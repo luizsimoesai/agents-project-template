@@ -37,6 +37,11 @@ def _load() -> dict[tuple[str, str], _Entry]:
     }
 
 
+def canonical_id(model_id: str) -> str:
+    """ "provider/model" and "provider:model" name the same model."""
+    return ":".join(part.strip() for part in re.split(r"[:/]", model_id, maxsplit=1))
+
+
 def find_retirement(
     model_id: str, *, today: date | None = None
 ) -> ModelRetirement | None:

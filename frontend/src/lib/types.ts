@@ -29,6 +29,12 @@ export interface ModelRetirement {
   shut_down: boolean
 }
 
+export interface RetiringModelUsage {
+  model_id: string
+  assistants: number
+  retirement: ModelRetirement
+}
+
 export interface ModelRead {
   id: string
   display_name: string
