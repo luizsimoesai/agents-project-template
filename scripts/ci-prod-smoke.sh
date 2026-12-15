@@ -31,7 +31,8 @@ if ! grep -qE '^[[:space:]]*DOMAIN=localhost[[:space:]]*$' "$PROD_ENV"; then
 fi
 
 step "Build and start (waits for every healthcheck)"
-"${COMPOSE[@]}" up -d --build --wait
+scripts/prod-up.sh
+"${COMPOSE[@]}" up -d --wait
 
 step "Project migrations ran in the image"
 tables=$("${COMPOSE[@]}" exec -T postgres psql -U backend -d backend -tAc \
@@ -60,6 +61,29 @@ code=$(curl -sk -c "$JAR" -o /dev/null -w '%{http_code}' -X POST https://localho
 grep -q refresh_token "$JAR" || fail "no refresh cookie"
 code=$(curl -sk -b "$JAR" -c "$JAR" -o /dev/null -w '%{http_code}' -X POST https://localhost/api/v1/auth/refresh)
 [ "$code" = 200 ] || fail "refresh returned $code"
+echo "ok"
+
+step "LangGraph API refuses requests without a token"
+code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST https://localhost/langgraph/threads \
+  -H 'content-type: application/json' -d '{}')
+[ "$code" = 401 ] || fail "POST /threads without a token returned $code"
+echo "ok"
+
+step "Running prod-up again backs up the database first"
+before=$(find backups -name 'pre-upgrade-*.sql.gz' 2>/dev/null | wc -l)
+scripts/prod-up.sh
+"${COMPOSE[@]}" up -d --wait
+after=$(find backups -name 'pre-upgrade-*.sql.gz' | wc -l)
+[ "$after" -gt "$before" ] || fail "no pre-upgrade backup was written"
+echo "ok"
+
+# Last: it uses up this machine's sign-in quota for a minute.
+step "Sign-in is rate limited through Caddy (429)"
+for _ in 1 2 3 4 5 6; do
+  code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST https://localhost/api/v1/auth/login \
+    -H 'content-type: application/json' -d "{\"email\":\"$EMAIL\",\"password\":\"wrong-password-123\"}")
+done
+[ "$code" = 429 ] || fail "6th sign-in in a minute returned $code"
 echo "ok"
 
 step "Production guard: COOKIE_SECURE=false refuses to start"

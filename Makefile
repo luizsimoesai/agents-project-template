@@ -150,9 +150,9 @@ create-admin: ## Create the first admin without a browser: make create-admin ema
 # Production (Docker + Caddy with automatic HTTPS)
 # ---------------------------------------------------------------------------
 
-prod-up: ## Production: build and start (first run creates .env.prod and stops)
+prod-up: ## Production: build, back up the database and start (first run creates .env.prod and stops)
 	@scripts/require.sh docker python3
-	@scripts/prod-env.sh && $(PROD) up -d --build
+	@scripts/prod-up.sh
 
 prod-down: ## Production: stop the stack (data and backups are kept)
 	@$(PROD) down

@@ -106,14 +106,21 @@ def test_prod_env_names_missing_keys_without_values(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "target", ["prod-up", "prod-down", "prod-logs", "prod-create-admin"]
+    ("target", "runs"),
+    [
+        # test_prod_up.py checks that the script uses compose.prod.yml.
+        ("prod-up", "scripts/prod-up.sh"),
+        ("prod-down", "compose.prod.yml"),
+        ("prod-logs", "compose.prod.yml"),
+        ("prod-create-admin", "compose.prod.yml"),
+    ],
 )
-def test_make_has_prod_targets(target: str) -> None:
+def test_make_has_prod_targets(target: str, runs: str) -> None:
     out = subprocess.run(
         ["make", "-n", target], cwd=ROOT, capture_output=True, text=True, check=False
     )
     assert out.returncode == 0, out.stderr
-    assert "compose.prod.yml" in out.stdout
+    assert runs in out.stdout
 
 
 def test_backend_passes_db_user_and_name_explicitly() -> None:
