@@ -1,0 +1,104 @@
+# Upgrade, December 2026
+
+Record of the dependency upgrade and the move of the chat to assistant-ui: what
+changed, why, and what was left out. To upgrade an existing install, follow
+[Upgrading an existing install](../README.md#upgrading-an-existing-install).
+
+The work is split into two branches:
+
+1. `chore/backend-security-upgrades`: backend, authentication, model catalogue,
+   production scripts. Mergeable on its own.
+2. `chore/assistant-ui-and-upgrades`: frontend dependencies and the new chat.
+
+Versions were looked up on 2026-12-15. **M** marks a major version, or a 0.x minor
+with breaking changes.
+
+## Baseline
+
+Before any change: 412 backend tests passed (1 skipped, needs Postgres), 157
+frontend tests and 9 browser tests passed.
+
+## Decisions
+
+| Topic | Decision | Why |
+|---|---|---|
+| Aegra | 0.13.3, not 0.14.0 | 0.14.0 came out the day of the upgrade. What it fixes in thread metadata does not affect this project (see Isolation). |
+| Chat adapter | `@assistant-ui/react-langgraph` | Broader feature set than `react-langchain` (0.0.x), which also needs `@langchain/react` 1.x while 2.x is current. Keeps the same `/runs/stream` transport. |
+| `deep_agent` planning | `TodoListMiddleware` added explicitly | DeepAgents 0.7 removed `write_todos` from its defaults. |
+| Aegra webhooks and MCP | Off (`disable_webhooks`, `disable_mcp` in `aegra.json`) | Nothing here uses them. A webhook makes the server call a URL chosen by any signed-in user, outside `url_guard`. |
+| JWT library | `python-jose` → PyJWT | No `python-jose` release since May 2025. Same algorithm, claims and key, so sessions survive. |
+| Postgres | Stays on 18 | 19 needs a data migration. |
+| Python | Stays on 3.12 | Not needed by any upgrade. |
+
+## Backend versions
+
+| Package | Was → now | | Package | Was → now | |
+|---|---|---|---|---|---|
+| aegra-cli / aegra-api | 0.9.20 → 0.13.3 | M | sqlalchemy | 2.0.49 → 2.1.10 | M |
+| langgraph | 1.1.10 → 1.3.3 | | alembic | 1.18.4 → 1.20.1 | |
+| langchain | 1.2.18 → 1.7.0 | | pydantic-settings | 2.14.1 → 2.16.4 | |
+| langchain-core | 1.4.0 → 1.9.5 | | asyncpg | 0.31.0 → 0.32.0 | |
+| deepagents | 0.5.9 → 0.7.53 | M | cryptography | 48.0.0 → 51.0.1 | M |
+| langchain-openai | 1.2.1 → 1.8.10 | | httpx | 0.28.1 → 0.29.0 | M |
+| langchain-anthropic | 1.4.3 → 1.9.1 | | slowapi | 0.1.9 → 0.1.10 | |
+| langchain-ollama | 1.1.0 → 1.2.0 | | bcrypt | 5.0.0 → 5.1.0 | |
+| langchain-openrouter | 0.2.3 → 0.3.0 | M | python-multipart | 0.0.28 → 0.0.34 | |
+| fastapi (via Aegra) | 0.136.1 → 0.168.1 | M | pyyaml | 6.0.3 → 6.0.5 | |
+| starlette (via Aegra) | 0.52.1 → 1.10.0 | M | email-validator | 2.3.0 → 2.4.0 | |
+| mypy | 2.1.0 → 2.4.1 | | ruff | 0.15.12 → 0.17.7 | M |
+| pytest | 9.0.3 → 9.2.0 | | pytest-asyncio | 1.3.0 → 1.5.0 | |
+
+The old floors were far behind what was installed (`langchain>=0.3.14`); they now
+match the tested versions. Aegra is pinned to `~=0.13.3` and DeepAgents to `<0.8`
+because their minor releases change behaviour.
+
+## Frontend versions (second branch)
+
+| Package | Was → latest | | Package | Was → latest | |
+|---|---|---|---|---|---|
+| react / react-dom | 19.2.4 → 19.3.1 | | typescript | 5.9.3 → 7.0.2 | M |
+| react-router | 7.18.5 → 8.5.4 | M | vite | 8.3.6 → 8.4.4 | |
+| @base-ui/react | 1.3.0 → 1.9.0 | | vitest | 4.1.12 → 5.1.2 | M |
+| @langchain/langgraph-sdk | 1.8.2 → 1.18.3 | | jsdom | 29.0.1 → 31.3.0 | M |
+| @langchain/core | 1.1.36 → 1.5.5 | | msw | 2.12.14 → 3.0.11 | M |
+| @tanstack/react-query | 5.95.2 → 5.108.7 | | @testing-library/jest-dom | 6.9.1 → 8.0.0 | M |
+| @hookform/resolvers | 5.2.2 → 7.0.20 | M | @types/node | 20 → 24 | M |
+| react-hook-form | 7.72.0 → 7.93.0 | | @rolldown/plugin-babel | 0.2.4 → 0.3.2 | M |
+| lucide-react | 1.7.0 → 1.92.0 | | @vitejs/plugin-react | 6.0.1 → 6.3.1 | |
+| tailwindcss | 4.2.2 → 4.3.5 | | @playwright/test | 1.65.1 → 1.66.0 | |
+| zustand | 5.0.12 → 5.1.0 | | shadcn | 4.23.0 → 4.24.1 | |
+
+## Breaking changes and how they were handled
+
+- **DeepAgents 0.7 dropped `write_todos`, its base prompt and added `delete`.**
+  Planning is restored with `TodoListMiddleware`; the leaner prompt is accepted.
+  `delete` and the now overwriting `write_file` only touch the virtual files kept
+  in the conversation's state. `tests/test_agent_graphs.py` pins each graph's tools,
+  so the next change of this kind fails a test.
+- **SQLAlchemy 2.1 no longer installs `greenlet` by default.** The dependency is now
+  `sqlalchemy[asyncio]`.
+- **Aegra runs new migrations on start** (assistant config index, thread TTL table).
+  The index migration has no guaranteed way back: take a backup first.
+
+## Isolation between users
+
+`frontend/e2e/isolation.spec.ts` signs up two users on the real server and has one
+attack the other's threads, runs, assistants, cron jobs and stored items.
+
+- **Aegra 0.9.20 failed it.** Anyone who knew an assistant's id could run another
+  user's assistant, system prompt included, through five routes: `/runs`,
+  `/runs/wait`, `/runs/stream`, `/runs/crons` and `/threads/{id}/runs`.
+- **Aegra 0.13.3 passes**, including the routes added since 0.9.20.
+- **The metadata fix in 0.14.0 is not needed here.** On `PATCH /threads/{id}`,
+  0.13.3 ignores the filter returned by the auth handler, but still requires
+  `user_id` to match the caller, and our filter is exactly that owner.
+
+The limits on sign-in, sign-up and refresh are covered by
+`backend/tests/test_rate_limit.py`, written before the upgrade and unchanged by it.
+
+## Next steps
+
+- **Aegra 0.14.** Check that `/mcp` stays off (the key is already set and tested),
+  the thread values migration, and the stricter run context.
+- **Postgres 19** and a newer Python image.
+- **`interrupt_mode="per_call"`**, announced as a future LangChain default.
