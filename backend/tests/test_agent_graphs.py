@@ -9,6 +9,8 @@ from typing import Any
 
 from src.agent.basic_agent.graph import graph as basic_agent
 from src.agent.deep_agent.graph import graph as deep_agent
+from src.agent.model import DEFAULT_MODEL
+from src.services.catalog import catalogue_path, load_seed_catalogue
 
 
 def _tools(graph: Any) -> set[str]:
@@ -35,3 +37,8 @@ def test_deep_agent_keeps_planning_and_delegation() -> None:
         # Returns an error: the default backend has no sandbox.
         "execute",
     }
+
+
+def test_graphs_and_catalogue_share_one_default_model() -> None:
+    entries = load_seed_catalogue(catalogue_path("DEVELOPMENT"))
+    assert [e["model_id"] for e in entries if e.get("is_default")] == [DEFAULT_MODEL]

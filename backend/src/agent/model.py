@@ -24,6 +24,10 @@ from src.services.credential_service import (
     ResolvedCredential,
 )
 
+# Placeholder for the graphs' static `model=`: configurable_model replaces it on
+# every call. Kept equal to the default in seeds/models.yaml (tested).
+DEFAULT_MODEL = "anthropic:claude-sonnet-4-6"
+
 
 @dataclass(kw_only=True)
 class Context:

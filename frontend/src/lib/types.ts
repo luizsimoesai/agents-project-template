@@ -20,6 +20,15 @@ export interface UserUpdate {
   email?: string
 }
 
+/** A shutdown announced by the provider, for models it serves itself. */
+export interface ModelRetirement {
+  /** YYYY-MM-DD */
+  date: string
+  replacement: string
+  source: string
+  shut_down: boolean
+}
+
 export interface ModelRead {
   id: string
   display_name: string
@@ -31,6 +40,7 @@ export interface ModelRead {
   is_default: boolean
   created_at: string
   updated_at: string
+  retirement?: ModelRetirement | null
 }
 
 export interface ModelCreate {

@@ -1,7 +1,10 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
+
+from src.schemas.model_retirement import ModelRetirement
+from src.services.model_retirement import find_retirement
 
 
 class ModelCreate(BaseModel):
@@ -27,6 +30,13 @@ class ModelRead(BaseModel):
     is_default: bool
     created_at: datetime
     updated_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def retirement(self) -> ModelRetirement | None:
+        """The provider's announced shutdown. None when the model is served
+        from a custom base_url, which has its own schedule."""
+        return None if self.base_url else find_retirement(self.model_id)
 
 
 class ModelUpdate(BaseModel):

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+from langchain.chat_models import init_chat_model
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from src.agent.model import (
@@ -424,3 +425,15 @@ class TestDynamicSystemPrompt:
 
         await dynamic_system_prompt.awrap_model_call(request, fake_handler)  # type: ignore[attr-defined]
         request.override.assert_not_called()
+
+
+@pytest.mark.parametrize("name", ["gpt-6.2-sol", "gpt-6-luna"])
+def test_gpt6_uses_the_responses_api_with_tools(name: str) -> None:
+    """Chat Completions refuses tools on GPT-6 unless reasoning is off, so the
+    agents only work if langchain-openai picks the Responses API by itself."""
+    model = init_chat_model(name, model_provider="openai", api_key="sk-test")
+    bound = model.bind_tools([{"type": "function", "function": {"name": "ping"}}])
+    payload = model._get_request_payload("hi", **bound.kwargs)
+    assert model._use_responses_api(payload)
+    assert "input" in payload
+    assert "messages" not in payload

@@ -6,7 +6,12 @@ from deepagents import create_deep_agent
 from langchain.agents.middleware import AgentMiddleware, TodoListMiddleware
 
 from src.agent.deep_agent.tools import TOOLS
-from src.agent.model import Context, configurable_model, dynamic_system_prompt
+from src.agent.model import (
+    DEFAULT_MODEL,
+    Context,
+    configurable_model,
+    dynamic_system_prompt,
+)
 
 _SYSTEM_PROMPT = """You are a helpful AI assistant."""
 
@@ -19,7 +24,7 @@ _MIDDLEWARE: list[AgentMiddleware[Any, Any, Any]] = [
 ]
 
 graph = create_deep_agent(
-    model="anthropic:claude-sonnet-4-6",
+    model=DEFAULT_MODEL,
     tools=TOOLS,
     system_prompt=_SYSTEM_PROMPT,
     context_schema=Context,
