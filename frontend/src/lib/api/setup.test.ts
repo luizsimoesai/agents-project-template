@@ -6,7 +6,7 @@ import { applyModels, fetchCatalog, fetchSetupStatus, updateProgress } from "./s
 import { useAuthStore } from "@/lib/store/auth"
 
 const server = setupServer()
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }))
+beforeAll(() => server.listen({ onUnhandledFrame: "error" }))
 afterEach(() => {
   server.resetHandlers()
   useAuthStore.setState({ accessToken: null, user: null })
