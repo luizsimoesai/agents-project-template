@@ -310,6 +310,12 @@ The model must be active in Admin → Models (or be the `MODEL` default); otherw
 fails with "Model … is not available". A `model_base_url` sent with a run is ignored:
 base URLs come from the model catalogue or the provider settings.
 
+**Delegated tasks use the conversation's model.** When `deep_agent` hands work to a
+subagent (its `task` tool), the subagent runs on the model selected in the conversation,
+with the same key (environment variable first, then Admin → Providers) and the same base
+URL rules. Delegations are therefore billed to that model's provider. The subagent keeps
+its own system prompt, not the assistant's.
+
 ---
 
 ## Registering a new agent type
@@ -429,8 +435,9 @@ sites, so use your own domain.
 
 Both this project and Aegra migrate the database when the new version starts, and some
 of Aegra's migrations cannot be undone. The only way back is a backup, so take one
-first. What changed in each upgrade is in [`docs/`](docs/) (latest:
-[December 2026](docs/upgrade-2026-12.md)).
+first. Security notes and changes are in the [changelog](CHANGELOG.md); versions and
+breaking changes of the latest upgrade are in
+[December 2026](docs/upgrade-2026-12.md).
 
 ### 1. Back up
 

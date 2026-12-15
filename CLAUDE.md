@@ -91,7 +91,7 @@ JWT-based dual-layer auth:
 
 Two graphs are registered in `aegra.json`:
 - **`basic_agent`** (`src/agent/basic_agent/graph.py`): plain `create_agent` ReAct loop with the tools in `src/agent/basic_agent/tools.py`.
-- **`deep_agent`** (`src/agent/deep_agent/graph.py`): `create_deep_agent` with planning + sub-agent tools (`src/agent/deep_agent/tools.py`). DeepAgents 0.7 has no planning by default, so `TodoListMiddleware` is passed explicitly. `tests/test_agent_graphs.py` pins the tools each graph exposes.
+- **`deep_agent`** (`src/agent/deep_agent/graph.py`): `create_deep_agent` with planning + sub-agent tools (`src/agent/deep_agent/tools.py`). DeepAgents 0.7 has no planning by default, so `TodoListMiddleware` is passed explicitly. Subagents do not inherit our middleware: each one must list `configurable_model`, or it calls the static `DEFAULT_MODEL` (`tests/test_deep_agent_delegation.py`, `frontend/e2e/delegation.spec.ts`). `tests/test_agent_graphs.py` pins the tools each graph exposes.
 
 Shared runtime model selection (`src/agent/model.py`):
 - **`Context`** dataclass — injected at runtime; holds `model` (e.g. `"anthropic:claude-sonnet-4-6"` or `"ollama/llama3:8b"`). `model_base_url` is still accepted but ignored: it is client input, and honouring it would send the stored key to any URL a user picks. The default model comes from `MODEL`. Assistants store their model in `context.model` — Aegra rejects `config.configurable` and `context` sent together.

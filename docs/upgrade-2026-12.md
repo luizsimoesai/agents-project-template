@@ -25,7 +25,7 @@ frontend tests and 9 browser tests passed.
 | Aegra | 0.13.3, not 0.14.0 | 0.14.0 came out the day of the upgrade. What it fixes in thread metadata does not affect this project (see Isolation). |
 | Chat adapter | `@assistant-ui/react-langgraph` | Broader feature set than `react-langchain` (0.0.x), which also needs `@langchain/react` 1.x while 2.x is current. Keeps the same `/runs/stream` transport. |
 | `deep_agent` planning | `TodoListMiddleware` added explicitly | DeepAgents 0.7 removed `write_todos` from its defaults. |
-| Aegra webhooks and MCP | Off (`disable_webhooks`, `disable_mcp` in `aegra.json`) | Nothing here uses them. A webhook makes the server call a URL chosen by any signed-in user, outside `url_guard`. |
+| Aegra webhooks and MCP | Off (`disable_webhooks`, `disable_mcp` in `aegra.json`) | Nothing here uses them. From Aegra 0.12 on, a webhook makes the server call a URL chosen by any signed-in user, outside `url_guard`. |
 | JWT library | `python-jose` → PyJWT | No `python-jose` release since May 2025. Same algorithm, claims and key, so sessions survive. |
 | Postgres | Stays on 18 | 19 needs a data migration. |
 | Python | Stays on 3.12 | Not needed by any upgrade. |
@@ -99,6 +99,18 @@ attack the other's threads, runs, assistants, cron jobs and stored items.
 
 The limits on sign-in, sign-up and refresh are covered by
 `backend/tests/test_rate_limit.py`, written before the upgrade and unchanged by it.
+
+## Delegations ignored the selected model
+
+Found during the upgrade, present before it. DeepAgents' default `general-purpose`
+subagent does not inherit the main agent's middleware, so `task` always called the static
+Anthropic model with the environment's key. `deep_agent` now declares that subagent
+itself, with `configurable_model`. Its tools and prompt are unchanged.
+
+**Still open:** the automatic summary of very long `deep_agent` conversations has the same
+defect, in the main agent too. DeepAgents builds it with the static model, so it needs
+`ANTHROPIC_API_KEY` in the environment, and it starts at 850,000 tokens (85% of that
+model's window) instead of following the selected model's limit.
 
 ## Production
 
