@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
-from src.agent.fake_model import FAKE_REPLY, build
+from src.agent.fake_model import BLOCKS_TRIGGER, FAKE_REASONING, FAKE_REPLY, build
 from src.agent.model import ModelConfig, _load, clear_model_cache
 from src.core.settings import Settings
 from src.services.credential_service import CredentialSource
@@ -31,6 +31,26 @@ def test_answers_every_call() -> None:
     model = build()
     assert model.invoke("one").content == FAKE_REPLY
     assert model.invoke("two").content == FAKE_REPLY
+
+
+def test_replies_in_blocks_when_asked() -> None:
+    """Same shape as OpenAI's Responses API: a reasoning block, then text."""
+    chunks = list(build().stream([HumanMessage(f"hi, {BLOCKS_TRIGGER}")]))
+    assert all(isinstance(c.content, list) for c in chunks if c.content)
+    # More than one text chunk: it streams, it does not arrive in one piece.
+    assert len([c for c in chunks if "text" in str(c.content)]) > 1
+
+    whole = chunks[0]
+    for chunk in chunks[1:]:
+        whole += chunk
+    assert whole.content_blocks[0]["type"] == "reasoning"
+    assert whole.content_blocks[0]["reasoning"] == FAKE_REASONING
+    assert whole.text == FAKE_REPLY
+
+
+def test_the_trigger_only_counts_in_the_last_human_message() -> None:
+    history = [HumanMessage(BLOCKS_TRIGGER), AIMessage("ok"), HumanMessage("hi")]
+    assert build().invoke(history).content == FAKE_REPLY
 
 
 def test_accepts_tools() -> None:
