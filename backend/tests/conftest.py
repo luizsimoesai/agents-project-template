@@ -23,6 +23,7 @@ from src.core.security import create_access_token, create_refresh_token
 from src.main import app
 from src.models.llm_model import LLMModel
 from src.models.user import User
+from tests.deep_agent_doubles import panel  # noqa: F401 - shared fixture
 
 # Pre-compute a bcrypt hash with low rounds (4) for test speed.
 # Production uses rounds=12; we use 4 here so tests run in milliseconds.

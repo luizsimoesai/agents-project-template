@@ -23,7 +23,7 @@ more than one user.**
   `/runs/crons` on Aegra 0.9.18 and later.
 - **Fix:** Aegra 0.13.3. `frontend/e2e/isolation.spec.ts` fails on 0.9.20, passes on
   0.13.3, and runs in CI.
-- **Was it used?** This lists the runs still in the database that used someone else's
+- **Was it used?** This query only reads. It lists the runs still in the database that used someone else's
   assistant. Runs of deleted conversations or assistants are not there.
 
   ```sql
@@ -60,6 +60,10 @@ fixed in 0.13.1).
   called `claude-sonnet-4-6` with the `ANTHROPIC_API_KEY` environment variable, whatever
   model was selected, and failed without it. It now resolves the model, key and base URL
   like the main agent. **Delegations are billed to the selected model's provider.**
+- **Long `deep_agent` conversations are summarized by the conversation's model**, at 85% of
+  that model's context window. The summary used to be written by `claude-sonnet-4-6`, also
+  with the environment's key, and only started at 850,000 tokens, past the limit of
+  smaller models. If a model's window is unknown, 32,000 tokens is assumed.
 
 ### Changed
 

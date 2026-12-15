@@ -100,17 +100,20 @@ attack the other's threads, runs, assistants, cron jobs and stored items.
 The limits on sign-in, sign-up and refresh are covered by
 `backend/tests/test_rate_limit.py`, written before the upgrade and unchanged by it.
 
-## Delegations ignored the selected model
+## Delegations and summaries ignored the selected model
 
 Found during the upgrade, present before it. DeepAgents' default `general-purpose`
 subagent does not inherit the main agent's middleware, so `task` always called the static
 Anthropic model with the environment's key. `deep_agent` now declares that subagent
 itself, with `configurable_model`. Its tools and prompt are unchanged.
 
-**Still open:** the automatic summary of very long `deep_agent` conversations has the same
-defect, in the main agent too. DeepAgents builds it with the static model, so it needs
-`ANTHROPIC_API_KEY` in the environment, and it starts at 850,000 tokens (85% of that
-model's window) instead of following the selected model's limit.
+The automatic summary of long conversations had the same defect, in the main agent too:
+DeepAgents ties it to the static model, which wrote the summary and whose window set the
+trigger (85% of 1,000,000 tokens). `SelectedModelSummarization`
+(`backend/src/agent/summarization.py`) replaces it by name and configures DeepAgents' own
+middleware for the selected model on each call. DeepAgents' fallback for an unknown window
+is 170,000 tokens, too high for a local model, so ours assumes a 32,000-token window. Cost: one
+more short database read per model call.
 
 ## Production
 

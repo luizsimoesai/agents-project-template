@@ -210,18 +210,25 @@ async def resolve_model_config(ctx: Context) -> ModelConfig:
     )
 
 
+async def load_selected_model(ctx: Context | None) -> BaseChatModel:
+    """The model picked for this run, ready to call."""
+    if not ctx or not ctx.model:
+        raise ValueError(
+            "No model configured. Set MODEL in .env or pass via config.configurable."
+        )
+    return _load(await resolve_model_config(ctx))
+
+
 @wrap_model_call  # type: ignore[arg-type]
 async def configurable_model(
     request: ModelRequest,
     handler: Callable[[ModelRequest], ModelResponse],
 ) -> ModelResponse:
-    ctx = request.runtime.context
-    if not ctx or not ctx.model:
-        raise ValueError(
-            "No model configured. Set MODEL in .env or pass via config.configurable."
-        )
-    model = _load(await resolve_model_config(ctx))
-    response = await handler(request.override(model=model))
+    ctx: Any = request.runtime.context
+    model = await load_selected_model(ctx)
+    response: ModelResponse = await handler(  # type: ignore[misc]
+        request.override(model=model)
+    )
     # Stamp the user-chosen model id on each AIMessage so the UI can show
     # per-message badges in the chat history. We don't overwrite a value
     # the handler may have set, and we only touch AIMessages.

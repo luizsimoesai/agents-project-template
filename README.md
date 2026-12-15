@@ -316,6 +316,18 @@ with the same key (environment variable first, then Admin → Providers) and the
 URL rules. Delegations are therefore billed to that model's provider. The subagent keeps
 its own system prompt, not the assistant's.
 
+**Long conversations are summarized by the same model.** When a `deep_agent` conversation
+reaches 85% of the selected model's context window, that model summarizes the older
+messages and continues from the summary; the chat still shows everything. For models
+whose window is not known (Ollama, models behind a proxy) the window is taken to be
+32,000 tokens (`UNKNOWN_WINDOW` in `backend/src/agent/summarization.py`).
+
+> **Ollama:** the server decides the real context, and loads models with only 4,096 tokens
+> on machines with less than 24 GiB of VRAM. `deep_agent`'s instructions and tools alone
+> take about 5,200, and Ollama drops what does not fit without an error. Start it with
+> `OLLAMA_CONTEXT_LENGTH=32768` or more
+> ([docs](https://docs.ollama.com/context-length)) to use `deep_agent`.
+
 ---
 
 ## Registering a new agent type
