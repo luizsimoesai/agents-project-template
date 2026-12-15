@@ -1,0 +1,37 @@
+"""The tools each graph really exposes, read from the compiled graph.
+
+A library upgrade can add or drop built-in tools without touching our code
+(DeepAgents 0.7 dropped ``write_todos`` and added ``delete``), so any change
+here must be a decision.
+"""
+
+from typing import Any
+
+from src.agent.basic_agent.graph import graph as basic_agent
+from src.agent.deep_agent.graph import graph as deep_agent
+
+
+def _tools(graph: Any) -> set[str]:
+    return set(graph.nodes["tools"].bound.tools_by_name)
+
+
+def test_basic_agent_has_only_its_own_tools() -> None:
+    assert _tools(basic_agent) == {"add", "multiply"}
+
+
+def test_deep_agent_keeps_planning_and_delegation() -> None:
+    assert _tools(deep_agent) == {
+        "get_weather",
+        "write_todos",
+        "task",
+        # Files are virtual: they live in the conversation's state.
+        "ls",
+        "read_file",
+        "write_file",
+        "edit_file",
+        "delete",
+        "glob",
+        "grep",
+        # Returns an error: the default backend has no sandbox.
+        "execute",
+    }

@@ -87,7 +87,7 @@ async def update_user(
 
 @router.patch("/{user_id}/role")
 @limiter.limit("5/minute")
-async def set_role(  # noqa: PLR0913 — FastAPI dependencies
+async def set_role(  # noqa: PLR0913, PLR0917 — FastAPI dependencies
     request: Request,
     user_id: uuid.UUID,
     data: RoleUpdate,

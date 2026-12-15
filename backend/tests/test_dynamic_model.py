@@ -198,7 +198,7 @@ class TestResolveModelConfig:
             (None, None, None, None, None),
         ],
     )
-    async def test_base_url_precedence(  # noqa: PLR0913
+    async def test_base_url_precedence(  # noqa: PLR0913, PLR0917
         self,
         monkeypatch: pytest.MonkeyPatch,
         ctx_url: str | None,

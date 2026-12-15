@@ -46,7 +46,7 @@ async def list_providers(service: Service) -> list[ProviderStatus]:
 
 @router.put("/{provider}")
 @limiter.limit("5/minute")
-async def save_provider(  # noqa: PLR0913 — FastAPI dependencies
+async def save_provider(  # noqa: PLR0913, PLR0917 — FastAPI dependencies
     request: Request,
     provider: str,
     data: ProviderUpsert,
@@ -66,7 +66,7 @@ async def save_provider(  # noqa: PLR0913 — FastAPI dependencies
 
 @router.delete("/{provider}", status_code=status.HTTP_204_NO_CONTENT)
 @limiter.limit("5/minute")
-async def delete_provider(  # noqa: PLR0913 — FastAPI dependencies
+async def delete_provider(  # noqa: PLR0913, PLR0917 — FastAPI dependencies
     request: Request,
     provider: str,
     data: ProviderDelete,
