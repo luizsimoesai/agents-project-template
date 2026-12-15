@@ -6,7 +6,7 @@ import type { ModelRead } from "@/lib/types"
 
 const models: ModelRead[] = [
   {
-    id: "1", display_name: "Claude", model_id: "anthropic:claude-sonnet-4-6",
+    id: "1", display_name: "Claude", model_id: "anthropic:claude-sonnet-5-5",
     provider: "anthropic", description: null, base_url: null,
     is_active: true, is_default: true,
     created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
@@ -45,7 +45,7 @@ describe("ChatInput", () => {
     render(
       <ChatInput
         onSubmit={vi.fn()} onStop={vi.fn()} isStreaming={false}
-        models={models} selectedModelId="anthropic:claude-sonnet-4-6"
+        models={models} selectedModelId="anthropic:claude-sonnet-5-5"
         onModelChange={vi.fn()}
       />,
     )

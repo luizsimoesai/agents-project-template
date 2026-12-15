@@ -23,14 +23,17 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useAllModels, useDeleteModel, useSetModelDefault } from "@/lib/hooks/useModels"
+import { useAllModels, useDeleteModel, useRetiringModelUsage, useSetModelDefault } from "@/lib/hooks/useModels"
 import { ModelForm } from "./ModelForm"
+import { ModelRetirementNotice } from "./ModelRetirementNotice"
+import { retirementLabel } from "@/lib/model-retirement"
 import type { ModelRead } from "@/lib/types"
 
 export function AdminModelTable() {
   const [formOpen, setFormOpen] = useState(false)
   const [editingModel, setEditingModel] = useState<ModelRead | undefined>()
   const { data: models, isLoading } = useAllModels()
+  const { data: usage } = useRetiringModelUsage()
   const deleteModel = useDeleteModel()
   const setDefault = useSetModelDefault()
 
@@ -64,6 +67,7 @@ export function AdminModelTable() {
 
   return (
     <div className="space-y-4">
+      <ModelRetirementNotice models={models ?? []} usage={usage} />
       <div className="flex justify-end">
         <Button
           size="sm"
@@ -108,6 +112,11 @@ export function AdminModelTable() {
                           <Star size={12} style={{ color: "#2a9d8f" }} />
                         )}
                       </div>
+                      {m.retirement && (
+                        <Badge variant="destructive" className="mt-1 font-mono text-xs">
+                          {retirementLabel(m.retirement)}
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell className="font-mono text-xs">{m.model_id}</TableCell>
                     <TableCell className="font-mono text-xs">{m.provider}</TableCell>

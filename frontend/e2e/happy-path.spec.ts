@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { checkStep } from "./support/a11y"
 import { resetDatabase } from "./support/db"
-import { ADMIN, FAKE_KEY, FAKE_REPLY, createAccount, fakeCard, confirmPassword } from "./support/flows"
+import { ADMIN, BLOCKS_TRIGGER, FAKE_KEY, FAKE_REASONING, FAKE_REPLY, createAccount, fakeCard, confirmPassword } from "./support/flows"
 
 test.describe.serial("happy path", () => {
   test.beforeAll(() => resetDatabase())
@@ -59,6 +59,14 @@ test.describe.serial("happy path", () => {
     await page.getByPlaceholder("Message... (Enter to send)").fill("Hello there")
     await page.keyboard.press("Enter")
     await expect(page.getByText(FAKE_REPLY)).toBeVisible({ timeout: 30_000 })
+
+    // Same reply as content blocks: the text is shown, the reasoning is not.
+    await page.getByPlaceholder("Message... (Enter to send)").fill(`Again, ${BLOCKS_TRIGGER}`)
+    await page.keyboard.press("Enter")
+    await expect(page.getByText(FAKE_REPLY)).toHaveCount(2, { timeout: 30_000 })
+    await expect(page.getByText(FAKE_REASONING)).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByText(FAKE_REPLY)).toHaveCount(2)
 
     expect(leaks, "full key returned by the API").toEqual([])
   })

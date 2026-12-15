@@ -1,6 +1,6 @@
 import { apiClient } from "./client"
 import { throwOnError } from "./errors"
-import type { ModelCreate, ModelRead, ModelUpdate } from "@/lib/types"
+import type { ModelCreate, ModelRead, ModelUpdate, RetiringModelUsage } from "@/lib/types"
 
 export async function fetchModels(): Promise<ModelRead[]> {
   const res = await apiClient("/api/v1/models")
@@ -11,6 +11,12 @@ export async function fetchModels(): Promise<ModelRead[]> {
 export async function fetchAllModels(): Promise<ModelRead[]> {
   const res = await apiClient("/api/v1/models/all")
   if (!res.ok) return throwOnError(res, "Failed to fetch all models")
+  return res.json()
+}
+
+export async function fetchRetiringModelUsage(): Promise<RetiringModelUsage[]> {
+  const res = await apiClient("/api/v1/models/retiring-usage")
+  if (!res.ok) return throwOnError(res, "Failed to count assistants")
   return res.json()
 }
 

@@ -4,6 +4,10 @@ import { checkStep } from "./a11y"
 export const ADMIN = { name: "Ada Admin", email: "admin@example.com", password: "correct-horse-battery" }
 export const FAKE_KEY = "fake-valid-e2e-0123456789"
 export const FAKE_REPLY = "Hello from the fake model."
+// Both from backend/src/agent/fake_model.py: asks for the reply as content
+// blocks (what OpenAI's Responses API sends), and the reasoning that precedes it.
+export const BLOCKS_TRIGGER = "reply in blocks"
+export const FAKE_REASONING = "The user said hello, so a greeting fits."
 
 export function fakeCard(page: Page) {
   return page.getByRole("group", { name: "Fake (test only)" })

@@ -11,8 +11,8 @@ const PROVIDERS = [
   { provider: "openrouter", source: "none", masked: null, base_url: null, status: "missing", editable: true },
 ]
 const MODELS = [
-  { id: "1", display_name: "GPT-4o", model_id: "openai:gpt-4o", provider: "openai", description: null, base_url: null, is_active: true, is_default: true, created_at: "", updated_at: "" },
-  { id: "2", display_name: "GPT-4o mini", model_id: "openai:gpt-4o-mini", provider: "openai", description: null, base_url: null, is_active: true, is_default: false, created_at: "", updated_at: "" },
+  { id: "1", display_name: "GPT-6.2 Sol", model_id: "openai:gpt-6.2-sol", provider: "openai", description: null, base_url: null, is_active: true, is_default: true, created_at: "", updated_at: "" },
+  { id: "2", display_name: "GPT-6 Luna", model_id: "openai:gpt-6-luna", provider: "openai", description: null, base_url: null, is_active: true, is_default: false, created_at: "", updated_at: "" },
 ]
 
 let progress: unknown[] = []
@@ -48,7 +48,7 @@ describe("SummaryStep", () => {
     expect(await screen.findByText("OpenAI (saved)")).toBeInTheDocument()
     expect(screen.getByText("Anthropic (environment)")).toBeInTheDocument()
     expect(screen.queryByText(/OpenRouter/)).not.toBeInTheDocument()
-    expect(await screen.findByText("GPT-4o (default)")).toBeInTheDocument()
+    expect(await screen.findByText("GPT-6.2 Sol (default)")).toBeInTheDocument()
     expect(screen.getByText("Helper")).toBeInTheDocument()
   })
 

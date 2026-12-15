@@ -3,9 +3,9 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import bcrypt
+import jwt
 import pytest
 from fastapi import HTTPException
-from jose import jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.security import decode_token

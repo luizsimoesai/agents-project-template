@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, status
 
 from src.core.security import get_current_admin, get_current_user
 from src.schemas.llm_model import ModelCreate, ModelRead, ModelUpdate
+from src.schemas.model_retirement import RetiringModelUsage
 from src.services.model_service import ModelService, get_model_service
 
 router = APIRouter(
@@ -27,6 +28,14 @@ async def list_all_models(
 ) -> list[ModelRead]:
     """List all models including inactive ones. Admin only."""
     return await model_service.list_all_models()
+
+
+@router.get("/retiring-usage", dependencies=[Depends(get_current_admin)])
+async def retiring_model_usage(
+    model_service: Annotated[ModelService, Depends(get_model_service)],
+) -> list[RetiringModelUsage]:
+    """Count the assistants on models with an announced shutdown. Admin only."""
+    return await model_service.retiring_model_usage()
 
 
 @router.post(

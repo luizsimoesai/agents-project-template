@@ -102,6 +102,12 @@ export function ChatView({
   // (a toast alone disappears before people look).
   const [runError, setRunError] = useState<string | null>(null)
   const modelInitialized = useRef(false)
+  // Read when a run fails, which can be many renders after it was sent.
+  const runModelId = useRef<string | undefined>(undefined)
+  const latestModels = useRef(models)
+  useEffect(() => {
+    latestModels.current = models
+  }, [models])
 
   useEffect(() => {
     if (modelInitialized.current) return
@@ -146,7 +152,11 @@ export function ChatView({
     messagesKey: "messages",
     onError: (err: unknown) => {
       if (!useAuthStore.getState().accessToken) return
-      const message = describeRunError(err)
+      const modelId = runModelId.current || (assistant.context?.model as string | undefined)
+      const message = describeRunError(
+        err,
+        latestModels.current?.find((m) => m.model_id === modelId),
+      )
       setRunError(message)
       toast.error(message)
     },
@@ -157,6 +167,7 @@ export function ChatView({
     if (!initialMessage || initialMessageSent.current) return
     initialMessageSent.current = true
     const modelForFirst = initialModel ?? selectedModelId
+    runModelId.current = modelForFirst
     submit(
       { messages: [{ role: "human", content: initialMessage }] },
       modelForFirst
@@ -196,6 +207,7 @@ export function ChatView({
 
   function handleSubmit(content: string) {
     setRunError(null)
+    runModelId.current = selectedModelId
     submit(
       { messages: [{ role: "human", content }] },
       selectedModelId

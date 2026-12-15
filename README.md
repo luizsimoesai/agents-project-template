@@ -22,7 +22,7 @@ opinionated foundation that already works end to end:
   without touching code — Anthropic, OpenAI, OpenRouter, or a local Ollama model —
   through a LangChain `init_chat_model` layer driven by configuration. Provider keys can
   be entered in the browser and are stored encrypted (AES-256-GCM).
-- **Self-hosted LangGraph runtime.** [Aegra](https://github.com/aegra-dev/aegra)
+- **Self-hosted LangGraph runtime.** [Aegra](https://github.com/aegra/aegra)
   serves the standard LangGraph API (threads, runs, assistants) alongside custom
   FastAPI routes on a single port, with full streaming support.
 - **Production-grade auth & multi-tenancy.** Dual-layer JWT authentication, refresh
@@ -114,7 +114,7 @@ model, `qwen3.5:0.8b` by default; set `SCREENSHOT_MODEL` to use another).
 
 - [Docker](https://docs.docker.com/get-docker/) (running)
 - [uv](https://docs.astral.sh/uv/getting-started/installation/)
-- [Node.js](https://nodejs.org/) 20.19+ or 22.12+, with npm
+- [Node.js](https://nodejs.org/) 24 LTS with npm (22.22.2 or later also works)
 - `make` (preinstalled on macOS and Linux; on Windows use [WSL](#windows))
 
 ---
@@ -295,20 +295,44 @@ curl -X POST http://localhost:2026/assistants \
     "graph_id": "basic_agent",
     "name": "My Agent",
     "context": {
-      "model": "anthropic:claude-sonnet-4-6",
+      "model": "anthropic:claude-sonnet-5-5",
       "system_prompt": "You are a helpful assistant."
     }
   }'
 ```
 
 Models accept both the `provider/model` and `provider:model` forms, e.g.:
-- `"anthropic:claude-sonnet-4-6"`
-- `"openai:gpt-4o-mini"`
+- `"anthropic:claude-sonnet-5-5"`
+- `"openai:gpt-6-luna"`
 - `"ollama/llama3:8b"` (requires a local Ollama)
 
 The model must be active in Admin → Models (or be the `MODEL` default); otherwise the run
 fails with "Model … is not available". A `model_base_url` sent with a run is ignored:
 base URLs come from the model catalogue or the provider settings.
+
+**Delegated tasks use the conversation's model.** When `deep_agent` hands work to a
+subagent (its `task` tool), the subagent runs on the model selected in the conversation,
+with the same key (environment variable first, then Admin → Providers) and the same base
+URL rules. Delegations are therefore billed to that model's provider. The subagent keeps
+its own system prompt, not the assistant's.
+
+**Long conversations are summarized by the same model.** When a `deep_agent` conversation
+reaches 85% of the selected model's context window, that model summarizes the older
+messages and continues from the summary; the chat still shows everything. The window is,
+in order: `context_window` in Admin → Models, what LangChain knows about the model, or
+32,768 tokens.
+
+> **Ollama and memory.** Left alone, Ollama loads models with only 4,096 tokens of context
+> on machines with less than 24 GiB of VRAM and silently drops what does not fit, while
+> `deep_agent`'s instructions and tools alone take more than that. The template therefore
+> asks for the window above (`num_ctx`, 32,768 by default) in every chat, so there is no
+> need to set `OLLAMA_CONTEXT_LENGTH`. A larger context takes more memory: `qwen3.5:0.8b`
+> went from 1.1 GB to 1.5 GB, and bigger models grow by more. If the model becomes slow or
+> does not fit (`ollama ps` shows its size and how much runs on the CPU), edit it in
+> **Admin → Models** and lower `context_window`, for example to `16384`. Keep at
+> least 8,192 for `deep_agent`: with less, it answers with an error saying the message does
+> not fit. `basic_agent` works with less. Also set it for a model whose own limit
+> is below 32,768 (`ollama show <model>`), or it will lose the start of long conversations.
 
 ---
 
@@ -373,7 +397,7 @@ Caddy publishes ports (80 and 443).
 3. **Fill `DOMAIN`** in `.env.prod` (e.g. `agents.example.com`), plus any provider keys
    you prefer to manage as environment variables.
 4. **`make prod-up` again.** It builds the images, applies the migrations and starts
-   everything; Caddy gets the certificate on the first request.
+   everything (on later runs it backs up the database first); Caddy gets the certificate on the first request.
 5. **Create the admin before you share the URL:**
    `make prod-create-admin email=you@example.com password='a-long-password' name='You'`,
    or open `https://$DOMAIN/setup` yourself right away. Until an admin exists, whoever
@@ -381,7 +405,9 @@ Caddy publishes ports (80 and 443).
 6. **Finish the wizard** at `https://$DOMAIN` (providers, models, first assistant).
 
 **Backups.** The `backup` service writes `backups/backend-YYYY-MM-DD-HHMM.sql.gz` next
-to `compose.prod.yml` once a day and keeps the newest 14 (`BACKUP_KEEP`). The files are
+to `compose.prod.yml` once a day and keeps the newest 14 (`BACKUP_KEEP`). `make prod-up`
+adds a `pre-upgrade-….sql.gz` before it migrates an existing database, kept apart from
+the daily ones. The files are
 readable by their owner only: they hold password hashes, encrypted keys and every
 conversation. Copy that folder off the server. A manual backup:
 
@@ -404,8 +430,8 @@ make prod-up
 
 The restored provider keys need the same `SECRETS_ENCRYPTION_KEY` they were saved with.
 
-**Upgrades.** `git pull && make prod-up`. Migrations run automatically when the API
-starts.
+**Upgrades.** `git pull && make prod-up`; see
+[Upgrading an existing install](#upgrading-an-existing-install).
 
 **Logs and stopping.** `make prod-logs`; `make prod-down` stops the stack and keeps the
 data.
@@ -420,6 +446,65 @@ frontend with `VITE_API_URL` set to the API's URL and serve `dist/` with a fallb
 `index.html`. The web app and the API must share a domain (see [Security](#security));
 two default subdomains of a hosting platform (e.g. `*.onrender.com`) count as different
 sites, so use your own domain.
+
+---
+
+## Upgrading an existing install
+
+Both this project and Aegra migrate the database when the new version starts, and some
+of Aegra's migrations cannot be undone. The only way back is a backup, so take one
+first. Security notes and changes are in the [changelog](CHANGELOG.md); versions and
+breaking changes of the latest upgrade are in
+[December 2026](docs/upgrade-2026-12.md).
+
+### 1. Back up
+
+- **Production:** `make prod-up` dumps the database for you (step 2). Keep a copy of
+  `.env.prod` off the server: without its `SECRETS_ENCRYPTION_KEY` the saved provider
+  keys cannot be read.
+- **Local development:**
+
+  ```bash
+  docker exec backend-postgres pg_dump -U backend --no-owner backend | gzip > before-upgrade.sql.gz
+  ```
+
+- **Another platform, or plain `docker compose up`:** nothing is backed up
+  automatically. Take a dump with your provider's tool before deploying.
+
+### 2. Upgrade
+
+```bash
+git pull
+make prod-up            # production
+make setup && make dev  # local development
+```
+
+`make prod-up` builds the new images while the old version keeps serving, stops the
+web app and the API, writes `backups/pre-upgrade-<time>.sql.gz`, and starts the new
+version. If the backup fails, it starts the old version again and migrates nothing.
+Expect the app to be offline for the backup plus the API's start. `SKIP_BACKUP=1 make prod-up`
+skips the dump.
+
+### 3. Check
+
+- `https://$DOMAIN/health` answers.
+- You are still signed in, and an old conversation opens and accepts a new message.
+- The LangGraph API refuses anonymous requests (expect `401`):
+
+  ```bash
+  curl -s -o /dev/null -w '%{http_code}\n' -X POST https://$DOMAIN/langgraph/threads \
+    -H 'content-type: application/json' -d '{}'
+  ```
+
+- **Admin → Models** shows no shutdown warning (it also counts the assistants using each
+  model). The template never changes saved models:
+  add the replacement yourself, then update the assistants that used the old one.
+
+### Going back
+
+Check out the previous version **and** restore the dump taken before the upgrade: the old
+code cannot run on a migrated database. The commands are under
+[Backups](#deploying-to-production).
 
 ---
 

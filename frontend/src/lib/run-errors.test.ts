@@ -12,8 +12,23 @@ describe("describeRunError", () => {
     ["MissingCredentialError", /No API key is configured .* Admin → Providers/],
     ["UndecryptableCredentialError", /cannot be decrypted.*Admin → Providers/],
     ["ModelNotAvailableError", /not available.*Admin → Models/],
+    ["ContextOverflowError", /do not fit.*context_window in Admin → Models/],
   ])("explains %s", (name, expected) => {
     expect(describeRunError(streamError(name))).toMatch(expected)
+  })
+
+  it("names a model that was shut down, the date and its replacement", () => {
+    const model = {
+      model_id: "openai:gpt-4o",
+      retirement: { date: "2027-01-14", replacement: "gpt-6-luna", source: "", shut_down: true },
+    }
+    const text = describeRunError(streamError("ModelShutDownError"), model)
+    expect(text).toContain("openai:gpt-4o was shut down by its provider on Jan 14, 2027")
+    expect(text).toContain("suggests gpt-6-luna")
+    // Not in the catalogue this user sees: still not the generic message.
+    expect(describeRunError(streamError("ModelShutDownError"))).toMatch(/was shut down/)
+    // Other errors of the same model keep their own text.
+    expect(describeRunError(streamError("MissingCredentialError"), model)).toMatch(/No API key/)
   })
 
   it("reads the type from Aegra's 'Type: execution failed' message too", () => {

@@ -3,9 +3,9 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
+import jwt
 import pytest
 from fastapi import HTTPException, status
-from jose import jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.security import (
@@ -152,3 +152,40 @@ async def test_get_current_admin_raises_403_for_non_admin(user_factory):
     with pytest.raises(HTTPException) as exc_info:
         await get_current_admin(current_user=user_read)
     assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
+
+
+# ── Sessions issued before the move from python-jose to PyJWT ────────────────
+
+# Signed by python-jose 3.5.0 with the test secret from conftest.py, valid
+# until 2100. Someone signed in during the upgrade must stay signed in.
+_SUB = "11111111-2222-4333-8444-555555555555"
+_HEADER = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+_JOSE_ACCESS = (
+    f"{_HEADER}.eyJzdWIiOiIxMTExMTExMS0yMjIyLTQzMzMtODQ0NC01NTU1NTU1NTU1NTUiLCJ0e"
+    "XBlIjoiYWNjZXNzIiwiZXhwIjo0MTAyNDQ0ODAwfQ"
+    ".Yv3TCSk7RjPUODa5cXrF47lzYVGW3FjhlJsyIPbxUr8"
+)
+_JOSE_REFRESH = (
+    f"{_HEADER}.eyJzdWIiOiIxMTExMTExMS0yMjIyLTQzMzMtODQ0NC01NTU1NTU1NTU1NTUiLCJ0e"
+    "XBlIjoicmVmcmVzaCIsImV4cCI6NDEwMjQ0NDgwMCwianRpIjoiZml4ZWQtanRpIn0"
+    ".G19hPMGk1cxGv-7qsjWE6hbmZzkDwEmei1gGnuUY05E"
+)
+
+
+def test_access_token_signed_by_python_jose_is_accepted():
+    assert decode_token(_JOSE_ACCESS).sub == _SUB
+
+
+def test_refresh_token_signed_by_python_jose_keeps_its_jti():
+    payload = decode_token(_JOSE_REFRESH, expected_type="refresh")
+    assert (payload.sub, payload.jti) == (_SUB, "fixed-jti")
+
+
+def test_unsigned_token_is_refused():
+    """The classic "alg: none" forgery."""
+    forged = jwt.encode(
+        {"sub": _SUB, "type": "access", "exp": 4102444800}, None, algorithm="none"
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        decode_token(forged)
+    assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED

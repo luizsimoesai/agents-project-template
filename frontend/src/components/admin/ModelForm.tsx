@@ -16,12 +16,22 @@ import { Label } from "@/components/ui/label"
 import { useCreateModel, useUpdateModel } from "@/lib/hooks/useModels"
 import type { ModelRead } from "@/lib/types"
 
+// Same limits as ContextWindow in backend/src/schemas/llm_model.py.
+const MIN_WINDOW = 1024
+const MAX_WINDOW = 10_000_000
+
 const schema = z.object({
   display_name: z.string().min(1, "Name is required"),
   model_id: z.string().min(1, "Model ID is required"),
   provider: z.string().min(1, "Provider is required"),
   description: z.string().optional(),
   base_url: z.string().url("Invalid URL").optional().or(z.literal("")),
+  context_window: z
+    .string()
+    .refine(
+      (value) => value === "" || (/^\d+$/.test(value) && +value >= MIN_WINDOW && +value <= MAX_WINDOW),
+      `Use a whole number from ${MIN_WINDOW} to ${MAX_WINDOW}, or leave it empty`,
+    ),
   is_active: z.boolean(),
   is_default: z.boolean(),
 })
@@ -53,6 +63,7 @@ export function ModelForm({ open, onClose, model }: ModelFormProps) {
       provider: "",
       description: "",
       base_url: "",
+      context_window: "",
       is_active: true,
       is_default: false,
     },
@@ -66,6 +77,7 @@ export function ModelForm({ open, onClose, model }: ModelFormProps) {
         provider: model.provider,
         description: model.description ?? "",
         base_url: model.base_url ?? "",
+        context_window: model.context_window?.toString() ?? "",
         is_active: model.is_active,
         is_default: model.is_default,
       })
@@ -76,6 +88,7 @@ export function ModelForm({ open, onClose, model }: ModelFormProps) {
         provider: "",
         description: "",
         base_url: "",
+        context_window: "",
         is_active: true,
         is_default: false,
       })
@@ -92,6 +105,8 @@ export function ModelForm({ open, onClose, model }: ModelFormProps) {
       provider: data.provider,
       description: data.description || undefined,
       base_url: data.base_url || undefined,
+      // null clears a saved value.
+      context_window: data.context_window ? Number(data.context_window) : null,
       is_active: data.is_active,
       is_default: data.is_default,
     }
@@ -121,7 +136,7 @@ export function ModelForm({ open, onClose, model }: ModelFormProps) {
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 mt-2">
           <div className="space-y-1">
             <Label className="font-mono text-xs">display_name</Label>
-            <Input {...register("display_name")} placeholder="Claude Sonnet 4.6" />
+            <Input {...register("display_name")} placeholder="Claude Sonnet 5.5" />
             {errors.display_name && (
               <p className="text-xs text-destructive">{errors.display_name.message}</p>
             )}
@@ -131,7 +146,7 @@ export function ModelForm({ open, onClose, model }: ModelFormProps) {
             <Label className="font-mono text-xs">model_id</Label>
             <Input
               {...register("model_id")}
-              placeholder="anthropic/claude-sonnet-4-6"
+              placeholder="anthropic/claude-sonnet-5-5"
               className="font-mono text-sm"
               disabled={!!model}
             />
@@ -142,7 +157,7 @@ export function ModelForm({ open, onClose, model }: ModelFormProps) {
               (anthropic, openai, ollama, openrouter), not the vendor&apos;s
               catalog label. For OpenRouter, keep their slug after the prefix:{" "}
               <code className="font-mono text-foreground/70">
-                openrouter/openai/gpt-4.1-mini
+                openrouter/openai/gpt-6-luna
               </code>
               .
             </p>
@@ -189,6 +204,26 @@ export function ModelForm({ open, onClose, model }: ModelFormProps) {
             />
             {errors.base_url && (
               <p className="text-xs text-destructive">{errors.base_url.message}</p>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor="context_window" className="font-mono text-xs">context_window</Label>
+            <Input
+              id="context_window"
+              {...register("context_window")}
+              inputMode="numeric"
+              placeholder="automatic"
+              className="font-mono text-sm"
+              aria-describedby="context_window_help"
+            />
+            <p id="context_window_help" className="text-xs text-muted-foreground">
+              In tokens. Long conversations are summarized before this limit. On Ollama it is
+              also the context the model is loaded with (32768 if empty): a lower value uses
+              less memory.
+            </p>
+            {errors.context_window && (
+              <p role="alert" className="text-xs text-destructive">{errors.context_window.message}</p>
             )}
           </div>
 

@@ -5,6 +5,9 @@ import { defineConfig, devices } from "@playwright/test"
 // See scripts/e2e-up.sh. The dev database and backend/.env are never used.
 const API = "http://127.0.0.1:2126"
 const WEB = "http://127.0.0.1:3100"
+// Where the API finds "OpenAI": nothing listens there unless a spec starts a
+// server, so no test can reach the real one.
+export const FAKE_OPENAI_PORT = 2127
 
 export default defineConfig({
   testDir: "./e2e",
@@ -22,6 +25,7 @@ export default defineConfig({
   webServer: [
     {
       command: "../scripts/e2e-up.sh backend",
+      env: { OPENAI_BASE_URL: `http://127.0.0.1:${FAKE_OPENAI_PORT}/v1` },
       url: `${API}/api/v1/setup/status`,
       // Never reuse: `make e2e` recreated the database under it.
       reuseExistingServer: false,

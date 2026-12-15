@@ -2,10 +2,10 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import bcrypt
+import jwt
 from aegra_api.core.orm import get_session
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,7 +43,7 @@ def create_access_token(user_id: uuid.UUID) -> str:
         "type": "access",
         "exp": expire,
     }
-    return jwt.encode(  # type: ignore[no-any-return]
+    return jwt.encode(
         payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm
     )
 
@@ -65,7 +65,7 @@ def create_refresh_token(user_id: uuid.UUID, jti: str) -> str:
         "exp": expire,
         "jti": jti,
     }
-    return jwt.encode(  # type: ignore[no-any-return]
+    return jwt.encode(
         payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm
     )
 
@@ -90,7 +90,7 @@ def decode_token(token: str, expected_type: str = "access") -> TokenPayload:
             token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm]
         )
         payload = TokenPayload(**data)
-    except (JWTError, ValidationError) as err:
+    except (jwt.PyJWTError, ValidationError) as err:
         raise credentials_error from err
 
     # Prevent cross-token misuse: a refresh token must not work as access, and

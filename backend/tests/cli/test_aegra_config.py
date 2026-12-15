@@ -37,6 +37,19 @@ def test_sets_cors_origins_and_keeps_the_rest(tmp_path: Path) -> None:
     assert cors["allow_credentials"] is True
 
 
+def test_unused_server_features_stay_off_in_the_generated_config(
+    tmp_path: Path,
+) -> None:
+    """Webhooks let a user make the server call a URL without url_guard; Aegra
+    0.14 mounts an MCP endpoint by default. The generated copy is what runs in
+    production, so it must keep both switches."""
+    dest = tmp_path / "aegra.json"
+    write_config(BACKEND / "aegra.json", dest, cors_origins=["http://x"])
+    http = json.loads(dest.read_text())["http"]
+    assert http["disable_webhooks"] is True
+    assert http["disable_mcp"] is True
+
+
 def test_source_file_untouched(tmp_path: Path) -> None:
     before = (BACKEND / "aegra.json").read_text()
     write_config(BACKEND / "aegra.json", tmp_path / "x.json", cors_origins=["http://x"])

@@ -4,6 +4,7 @@ import {
   deleteModel,
   fetchAllModels,
   fetchModels,
+  fetchRetiringModelUsage,
   updateModel,
 } from "@/lib/api/models"
 import type { ModelCreate, ModelUpdate } from "@/lib/types"
@@ -23,6 +24,15 @@ export function useAllModels() {
     queryKey: [...MODELS_KEY, "all"],
     queryFn: fetchAllModels,
     staleTime: 5 * 60 * 1000,
+  })
+}
+
+/** Admin only. Assistants change outside this page, so it is never reused as fresh. */
+export function useRetiringModelUsage() {
+  return useQuery({
+    queryKey: [...MODELS_KEY, "retiring-usage"],
+    queryFn: fetchRetiringModelUsage,
+    staleTime: 0,
   })
 }
 

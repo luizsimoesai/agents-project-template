@@ -4,8 +4,8 @@ from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from unittest.mock import patch
 
+import jwt
 import pytest
-from jose import jwt
 from langgraph_sdk import Auth
 
 from src.auth.jwt import authenticate

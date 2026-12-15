@@ -1,8 +1,9 @@
 import uuid
+from collections import Counter
 
-from aegra_api.core.orm import get_session
+from aegra_api.core.orm import Assistant, get_session
 from fastapi import Depends, HTTPException, status
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +12,9 @@ from src.core.settings import settings as default_settings
 from src.core.url_guard import UnsafeURLError, guard_model_url
 from src.models.llm_model import LLMModel
 from src.schemas.llm_model import ModelCreate, ModelRead, ModelUpdate
+from src.schemas.model_retirement import RetiringModelUsage
 from src.schemas.setup import CatalogEntryIn
+from src.services.model_retirement import canonical_id, find_retirement
 
 
 def _guard(url: str | None, settings: Settings) -> None:
@@ -71,6 +74,7 @@ class ModelService:
             provider=data.provider,
             description=data.description,
             base_url=data.base_url,
+            context_window=data.context_window,
             is_active=data.is_active,
             is_default=False,
         )
@@ -100,6 +104,31 @@ class ModelService:
     async def list_all_models(self) -> list[ModelRead]:
         result = await self.session.execute(select(LLMModel))
         return [ModelRead.model_validate(m) for m in result.scalars().all()]
+
+    async def retiring_model_usage(self) -> list[RetiringModelUsage]:
+        """Assistants of every user whose model has an announced shutdown.
+
+        Counts only: an admin must not see other people's assistants here.
+        """
+        model = func.jsonb_extract_path_text(Assistant.context, "model")
+        rows = await self.session.execute(
+            select(model, func.count()).where(model.is_not(None)).group_by(model)
+        )
+        # Served from a custom base_url: that server has its own schedule.
+        elsewhere = await self.session.execute(
+            select(LLMModel.model_id).where(LLMModel.base_url.is_not(None))
+        )
+        skip = {canonical_id(model_id) for (model_id,) in elsewhere.all()}
+        counts: Counter[str] = Counter()
+        for model_id, assistants in rows.all():
+            counts[canonical_id(model_id)] += assistants
+        return [
+            RetiringModelUsage(
+                model_id=model_id, assistants=assistants, retirement=retirement
+            )
+            for model_id, assistants in sorted(counts.items())
+            if model_id not in skip and (retirement := find_retirement(model_id))
+        ]
 
     async def update_model(self, model_id: uuid.UUID, data: ModelUpdate) -> ModelRead:
         _guard(data.base_url, self._settings)

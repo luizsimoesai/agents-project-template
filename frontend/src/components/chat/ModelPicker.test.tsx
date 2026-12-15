@@ -6,7 +6,7 @@ import type { ModelRead } from "@/lib/types"
 
 const models: ModelRead[] = [
   {
-    id: "1", display_name: "Claude Sonnet 4.6", model_id: "anthropic:claude-sonnet-4-6",
+    id: "1", display_name: "Claude Sonnet 5.5", model_id: "anthropic:claude-sonnet-5-5",
     provider: "anthropic", description: null, base_url: null,
     is_active: true, is_default: true,
     created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
@@ -21,13 +21,13 @@ const models: ModelRead[] = [
 
 describe("ModelPicker", () => {
   it("renders the currently selected model", () => {
-    render(<ModelPicker models={models} value="anthropic:claude-sonnet-4-6" onChange={() => {}} />)
-    expect(screen.getByRole("combobox")).toHaveTextContent("anthropic:claude-sonnet-4-6")
+    render(<ModelPicker models={models} value="anthropic:claude-sonnet-5-5" onChange={() => {}} />)
+    expect(screen.getByRole("combobox")).toHaveTextContent("anthropic:claude-sonnet-5-5")
   })
 
   it("calls onChange when the user picks a different model", async () => {
     const onChange = vi.fn()
-    render(<ModelPicker models={models} value="anthropic:claude-sonnet-4-6" onChange={onChange} />)
+    render(<ModelPicker models={models} value="anthropic:claude-sonnet-5-5" onChange={onChange} />)
     // Open the dropdown and pick the second model.
     await userEvent.click(screen.getByRole("combobox"))
     await userEvent.click(screen.getByText("ollama/llama3:8b"))

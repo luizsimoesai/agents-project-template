@@ -68,9 +68,9 @@ describe("setup API", () => {
         return HttpResponse.json([])
       }),
     )
-    const models = [{ model_id: "openai:gpt-4o", display_name: "GPT-4o", provider: "openai" }]
-    await applyModels(models, "openai:gpt-4o")
-    expect(body).toEqual({ models, default_model_id: "openai:gpt-4o" })
+    const models = [{ model_id: "openai:gpt-6.2-sol", display_name: "GPT-6.2 Sol", provider: "openai" }]
+    await applyModels(models, "openai:gpt-6.2-sol")
+    expect(body).toEqual({ models, default_model_id: "openai:gpt-6.2-sol" })
   })
 
   it("surfaces backend detail on error", async () => {
