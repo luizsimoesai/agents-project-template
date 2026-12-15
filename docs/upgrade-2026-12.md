@@ -75,6 +75,10 @@ because their minor releases change behaviour.
   `delete` and the now overwriting `write_file` only touch the virtual files kept
   in the conversation's state. `tests/test_agent_graphs.py` pins each graph's tools,
   so the next change of this kind fails a test.
+- **GPT-6 refuses tools on Chat Completions** unless reasoning is off.
+  `langchain-openai` switches to the Responses API by itself when tools are present
+  (tested). Replies then arrive as content blocks instead of a string; the chat shows the
+  text and hides the reasoning.
 - **SQLAlchemy 2.1 no longer installs `greenlet` by default.** The dependency is now
   `sqlalchemy[asyncio]`.
 - **Aegra runs new migrations on start** (assistant config index, thread TTL table).
@@ -95,6 +99,22 @@ attack the other's threads, runs, assistants, cron jobs and stored items.
 
 The limits on sign-in, sign-up and refresh are covered by
 `backend/tests/test_rate_limit.py`, written before the upgrade and unchanged by it.
+
+## Production
+
+- `make prod-up` now backs up an existing database before migrating it
+  (`scripts/prod-up.sh`). Cost: the app is offline while the dump runs.
+- Node 22 → 24 LTS in CI and the web image, uv 0.10.0 → 0.13.15 in the backend image.
+- GitHub Actions: checkout v4 → v7, setup-node v4 → v7, upload-artifact v4 → v7, setup-uv
+  v6 → v10.4.2 (exact, because it no longer publishes moving major tags).
+
+Tested by installing the previous version with Docker, chatting through Ollama, then
+running the new `make prod-up` over it: old access and refresh tokens were accepted, a
+replayed refresh token was refused, the old conversation opened and continued with a
+tool call, and the backup restored into an empty database. With a backup forced to
+fail, the old version came back and nothing was migrated.
+
+No variable was added to or removed from `backend/.env` or `.env.prod`.
 
 ## Next steps
 

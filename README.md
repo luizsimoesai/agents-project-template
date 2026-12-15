@@ -22,7 +22,7 @@ opinionated foundation that already works end to end:
   without touching code — Anthropic, OpenAI, OpenRouter, or a local Ollama model —
   through a LangChain `init_chat_model` layer driven by configuration. Provider keys can
   be entered in the browser and are stored encrypted (AES-256-GCM).
-- **Self-hosted LangGraph runtime.** [Aegra](https://github.com/aegra-dev/aegra)
+- **Self-hosted LangGraph runtime.** [Aegra](https://github.com/aegra/aegra)
   serves the standard LangGraph API (threads, runs, assistants) alongside custom
   FastAPI routes on a single port, with full streaming support.
 - **Production-grade auth & multi-tenancy.** Dual-layer JWT authentication, refresh
@@ -114,7 +114,7 @@ model, `qwen3.5:0.8b` by default; set `SCREENSHOT_MODEL` to use another).
 
 - [Docker](https://docs.docker.com/get-docker/) (running)
 - [uv](https://docs.astral.sh/uv/getting-started/installation/)
-- [Node.js](https://nodejs.org/) 20.19+ or 22.12+, with npm
+- [Node.js](https://nodejs.org/) 24 LTS with npm (22.22.2 or later also works)
 - `make` (preinstalled on macOS and Linux; on Windows use [WSL](#windows))
 
 ---
@@ -373,7 +373,7 @@ Caddy publishes ports (80 and 443).
 3. **Fill `DOMAIN`** in `.env.prod` (e.g. `agents.example.com`), plus any provider keys
    you prefer to manage as environment variables.
 4. **`make prod-up` again.** It builds the images, applies the migrations and starts
-   everything; Caddy gets the certificate on the first request.
+   everything (on later runs it backs up the database first); Caddy gets the certificate on the first request.
 5. **Create the admin before you share the URL:**
    `make prod-create-admin email=you@example.com password='a-long-password' name='You'`,
    or open `https://$DOMAIN/setup` yourself right away. Until an admin exists, whoever
@@ -381,7 +381,9 @@ Caddy publishes ports (80 and 443).
 6. **Finish the wizard** at `https://$DOMAIN` (providers, models, first assistant).
 
 **Backups.** The `backup` service writes `backups/backend-YYYY-MM-DD-HHMM.sql.gz` next
-to `compose.prod.yml` once a day and keeps the newest 14 (`BACKUP_KEEP`). The files are
+to `compose.prod.yml` once a day and keeps the newest 14 (`BACKUP_KEEP`). `make prod-up`
+adds a `pre-upgrade-….sql.gz` before it migrates an existing database, kept apart from
+the daily ones. The files are
 readable by their owner only: they hold password hashes, encrypted keys and every
 conversation. Copy that folder off the server. A manual backup:
 
@@ -404,8 +406,8 @@ make prod-up
 
 The restored provider keys need the same `SECRETS_ENCRYPTION_KEY` they were saved with.
 
-**Upgrades.** `git pull && make prod-up`. Migrations run automatically when the API
-starts.
+**Upgrades.** `git pull && make prod-up`; see
+[Upgrading an existing install](#upgrading-an-existing-install).
 
 **Logs and stopping.** `make prod-logs`; `make prod-down` stops the stack and keeps the
 data.
@@ -420,6 +422,63 @@ frontend with `VITE_API_URL` set to the API's URL and serve `dist/` with a fallb
 `index.html`. The web app and the API must share a domain (see [Security](#security));
 two default subdomains of a hosting platform (e.g. `*.onrender.com`) count as different
 sites, so use your own domain.
+
+---
+
+## Upgrading an existing install
+
+Both this project and Aegra migrate the database when the new version starts, and some
+of Aegra's migrations cannot be undone. The only way back is a backup, so take one
+first. What changed in each upgrade is in [`docs/`](docs/) (latest:
+[December 2026](docs/upgrade-2026-12.md)).
+
+### 1. Back up
+
+- **Production:** `make prod-up` dumps the database for you (step 2). Keep a copy of
+  `.env.prod` off the server: without its `SECRETS_ENCRYPTION_KEY` the saved provider
+  keys cannot be read.
+- **Local development:**
+
+  ```bash
+  docker exec backend-postgres pg_dump -U backend --no-owner backend | gzip > before-upgrade.sql.gz
+  ```
+
+- **Another platform, or plain `docker compose up`:** nothing is backed up
+  automatically. Take a dump with your provider's tool before deploying.
+
+### 2. Upgrade
+
+```bash
+git pull
+make prod-up            # production
+make setup && make dev  # local development
+```
+
+`make prod-up` builds the new images while the old version keeps serving, stops the
+web app and the API, writes `backups/pre-upgrade-<time>.sql.gz`, and starts the new
+version. If the backup fails, it starts the old version again and migrates nothing.
+Expect the app to be offline for the backup plus the API's start. `SKIP_BACKUP=1 make prod-up`
+skips the dump.
+
+### 3. Check
+
+- `https://$DOMAIN/health` answers.
+- You are still signed in, and an old conversation opens and accepts a new message.
+- The LangGraph API refuses anonymous requests (expect `401`):
+
+  ```bash
+  curl -s -o /dev/null -w '%{http_code}\n' -X POST https://$DOMAIN/langgraph/threads \
+    -H 'content-type: application/json' -d '{}'
+  ```
+
+- **Admin → Models** shows no shutdown warning. The template never changes saved models:
+  add the replacement yourself, then update the assistants that used the old one.
+
+### Going back
+
+Check out the previous version **and** restore the dump taken before the upgrade: the old
+code cannot run on a migrated database. The commands are under
+[Backups](#deploying-to-production).
 
 ---
 

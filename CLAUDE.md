@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Full-stack LangGraph agent template: FastAPI + [Aegra](https://github.com/aegra-dev/aegra) backend serving both custom REST endpoints and the LangGraph API, with a Vite + React Router SPA frontend. The backend runs on port **2026**; the frontend on port **3000**.
+Full-stack LangGraph agent template: FastAPI + [Aegra](https://github.com/aegra/aegra) backend serving both custom REST endpoints and the LangGraph API, with a Vite + React Router SPA frontend. The backend runs on port **2026**; the frontend on port **3000**.
 
 ## Commands
 
@@ -55,7 +55,9 @@ JWT-based dual-layer auth:
 
 **Refresh single-flight**: `tryRefresh()` in `client.ts` dedupes concurrent 401s via a module-level promise. `apiClient` also short-circuits — if the store token already differs from the one we sent, it retries with the new token without calling `/refresh` at all.
 
-**Rate limiting** (`src/core/rate_limit.py` via [slowapi](https://github.com/laurents/slowapi)): `/auth/login` 5/min, `/auth/register` 3/min, `/auth/refresh` 10/min, keyed by IP. Behind Caddy, `compose.prod.yml` sets `FORWARDED_ALLOW_IPS=*` so uvicorn takes the client IP from `X-Forwarded-For`. In-memory backend — for multi-instance deployments configure a Redis storage URI. Disabled in tests via `RATE_LIMIT_ENABLED=false` (set in `conftest.py`).
+**Tokens** are signed and checked with PyJWT (HS256). Aegra's handler lives in a file also called `jwt.py`; `import jwt` there is the library.
+
+**Rate limiting** (`src/core/rate_limit.py` via [slowapi](https://github.com/laurents/slowapi)): `/auth/login` 5/min, `/auth/register` 3/min, `/auth/refresh` 10/min, keyed by IP. Behind Caddy, `compose.prod.yml` sets `FORWARDED_ALLOW_IPS=*` so uvicorn takes the client IP from `X-Forwarded-For`. In-memory backend — for multi-instance deployments configure a Redis storage URI. Disabled in tests via `RATE_LIMIT_ENABLED=false` (set in `conftest.py`), except `tests/test_rate_limit.py`, which checks the 429s through the whole app.
 
 **First account becomes admin**: `UserService.register(data, *, as_admin=False)` is the only creation path. Under `pg_advisory_xact_lock(FIRST_ADMIN_LOCK_ID)` (`src/core/locks.py`) it counts users; the first one is admin, later sign-ups are regular users. `POST /api/v1/users` (admin only) and `make create-admin` go through the same method. Admins change roles with `PATCH /users/{id}/role` (requires `current_password`); `_assert_not_last_admin` keeps at least one admin (also on deactivate/delete). SQL promotion is the recovery path (README → Recovery).
 
@@ -77,8 +79,9 @@ JWT-based dual-layer auth:
 - `src/services/credential_service.py`: an environment variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `OLLAMA_BASE_URL`) wins over the DB and makes the provider read-only in the UI. DB keys are encrypted with AES-256-GCM (`src/core/crypto.py`, key version byte + nonce, provider name as AAD) using `SECRETS_ENCRYPTION_KEY`. Only masked values (`sk-…a1b2`) leave the server; logs carry names and user ids, never values.
 - Each saved credential has a `revision`; `src/agent/model.py` caches built models keyed by `(provider, model, base_url, source, revision, key fingerprint)`, so a changed key takes effect on the next call, also after delete + re-add (which restarts the revision).
 - "Test connection" (`src/services/provider_check.py`) runs server-side with fixed error strings.
+- `seeds/model_retirements.yaml` lists shutdowns announced by the providers; `ModelRead.retirement` (computed, `src/services/model_retirement.py`) makes Admin → Models warn about saved ones. Nothing is changed automatically.
 - `src/core/url_guard.py` rejects model/provider URLs that resolve to private, loopback, link-local or otherwise non-global addresses when `ENV_MODE=PRODUCTION` (unless `ALLOW_PRIVATE_MODEL_URLS=true`).
-- The `fake` provider (`src/agent/fake_model.py`, reply `Hello from the fake model.`) exists only with `ENV_MODE=TEST` + `FAKE_LLM_ENABLED=true`, for E2E.
+- The `fake` provider (`src/agent/fake_model.py`, reply `Hello from the fake model.`; a message containing `reply in blocks` gets reasoning and text blocks, as OpenAI's Responses API sends) exists only with `ENV_MODE=TEST` + `FAKE_LLM_ENABLED=true`, for E2E.
 
 ### Production guards
 
@@ -88,10 +91,11 @@ JWT-based dual-layer auth:
 
 Two graphs are registered in `aegra.json`:
 - **`basic_agent`** (`src/agent/basic_agent/graph.py`): plain `create_agent` ReAct loop with the tools in `src/agent/basic_agent/tools.py`.
-- **`deep_agent`** (`src/agent/deep_agent/graph.py`): `create_deep_agent` with planning + sub-agent tools (`src/agent/deep_agent/tools.py`).
+- **`deep_agent`** (`src/agent/deep_agent/graph.py`): `create_deep_agent` with planning + sub-agent tools (`src/agent/deep_agent/tools.py`). DeepAgents 0.7 has no planning by default, so `TodoListMiddleware` is passed explicitly. `tests/test_agent_graphs.py` pins the tools each graph exposes.
 
 Shared runtime model selection (`src/agent/model.py`):
 - **`Context`** dataclass — injected at runtime; holds `model` (e.g. `"anthropic:claude-sonnet-4-6"` or `"ollama/llama3:8b"`). `model_base_url` is still accepted but ignored: it is client input, and honouring it would send the stored key to any URL a user picks. The default model comes from `MODEL`. Assistants store their model in `context.model` — Aegra rejects `config.configurable` and `context` sent together.
+- **`DEFAULT_MODEL`** — the static `model=` of every graph; must equal the `is_default` entry of `seeds/models.yaml` (tested).
 - **`resolve_model_config(ctx)`** — returns a `ModelConfig` (provider, model, api_key, base_url, source, revision): the credential from `CredentialService`, and the base URL with precedence catalogue > credential > `MODEL_BASE_URL`. A model that is not active in the catalogue (and is not `MODEL`) raises `ModelNotAvailableError`. The chat shows these errors readably (`frontend/src/lib/run-errors.ts`; Aegra streams only `<Type>: execution failed`).
 - **`configurable_model`** — `@wrap_model_call` middleware (async only). It resolves the config, builds (or fetches from the cache) the `BaseChatModel`, and `request.override(model=...)` swaps it in. Both graphs pass `middleware=[configurable_model]`, so the static `model=` argument is effectively a placeholder — the middleware is the source of truth.
 - **`_split_provider`** — parses both `provider/model` and `provider:model` (first separator wins; `ollama/llama3:8b` keeps `:8b` as part of the model name).
@@ -103,11 +107,11 @@ Tool docstrings ARE the prompt the LLM sees — keep them descriptive (inputs, o
 
 Aegra overwrites the `assistant_id` field in thread metadata after each run (tracks last-used). To pin a thread to its original assistant the frontend stores `thread_assistant_id` in metadata instead — see `frontend/src/lib/api/threads.ts` and `frontend/src/lib/hooks/useThreads.ts`.
 
-Aegra authorization (`src/auth/jwt.py`) scopes every thread/assistant operation to `metadata.owner == ctx.user.identity`. Filter handlers are installed for `read`, `update`, `delete`, `search`, and `create_run` on both resources. Without these, any authenticated user could list everyone's threads.
+Aegra authorization (`src/auth/jwt.py`) scopes every thread/assistant operation to `metadata.owner == ctx.user.identity`. Filter handlers are installed for `read`, `update`, `delete`, `search`, and `create_run` on both resources. Without these, any authenticated user could list everyone's threads. `frontend/e2e/isolation.spec.ts` attacks one user's data from another account on the real server: run it after every Aegra upgrade. `aegra.json` keeps `disable_webhooks` (a webhook makes the server call a user-chosen URL) and `disable_mcp` (on by default from Aegra 0.14) set.
 
 ### Production layout
 
-`compose.prod.yml` (root): `postgres`, `backend` (image from `backend/Dockerfile`; `docker-entrypoint.sh serve` writes `/tmp/aegra.generated.json` via `src/cli/aegra_config.py` with CORS from `PUBLIC_URL` + `CORS_ORIGINS`, runs `alembic upgrade head`, then `aegra serve`), `web` (Caddy built from `deploy/web.Dockerfile`; serves the SPA and proxies `/api/v1/*` and `/health`, and `/langgraph/*` with the prefix stripped and SSE unbuffered), and `backup` (daily `pg_dump` into `./backups`). Only `web` publishes ports. The production frontend is built with `VITE_API_URL=` (same origin) and `VITE_LANGGRAPH_URL=/langgraph`. Secrets live in `.env.prod` (gitignored, created by `scripts/prod-env.sh`); `.dockerignore` files keep every `.env*` out of build contexts. `scripts/ci-prod-smoke.sh` checks the whole stack.
+`compose.prod.yml` (root): `postgres`, `backend` (image from `backend/Dockerfile`; `docker-entrypoint.sh serve` writes `/tmp/aegra.generated.json` via `src/cli/aegra_config.py` with CORS from `PUBLIC_URL` + `CORS_ORIGINS`, runs `alembic upgrade head`, then `aegra serve`), `web` (Caddy built from `deploy/web.Dockerfile`; serves the SPA and proxies `/api/v1/*` and `/health`, and `/langgraph/*` with the prefix stripped and SSE unbuffered), and `backup` (daily `pg_dump` into `./backups`). `make prod-up` runs `scripts/prod-up.sh`: build, stop `web` and `backend`, `backup.sh once` (`backups/pre-upgrade-*.sql.gz`), start; a failed dump restarts the old version. Only `web` publishes ports. The production frontend is built with `VITE_API_URL=` (same origin) and `VITE_LANGGRAPH_URL=/langgraph`. Secrets live in `.env.prod` (gitignored, created by `scripts/prod-env.sh`); `.dockerignore` files keep every `.env*` out of build contexts. `scripts/ci-prod-smoke.sh` checks the whole stack.
 
 ### Frontend Structure
 
