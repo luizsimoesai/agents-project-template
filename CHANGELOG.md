@@ -1,0 +1,70 @@
+# Changelog
+
+Notable changes to this template. To move an existing install to a new version, follow
+[Upgrading an existing install](README.md#upgrading-an-existing-install).
+
+## Unreleased
+
+### Security
+
+**Upgrade if you run v0.1.0, v0.1.1 or any earlier commit of `main`, and your install has
+more than one user.**
+
+#### A user could run another user's assistant
+
+- **Affected:** this template up to and including v0.1.1, which installs Aegra 0.9.20 or
+  older. The cause is in Aegra, which fixed it in
+  [0.9.22](https://github.com/aegra/aegra/releases/tag/v0.9.22).
+- **Impact:** Aegra did not check who owned the assistant when starting a run. A signed-in
+  user who knew an assistant's id could run it, with its owner's system prompt and model,
+  and could draw the prompt out through the answers. The id is a random UUID, but it is
+  part of the app's URLs. Anonymous requests were refused.
+- **Routes:** `/runs`, `/runs/wait`, `/runs/stream` and `/threads/{id}/runs`; also
+  `/runs/crons` on Aegra 0.9.18 and later.
+- **Fix:** Aegra 0.13.3. `frontend/e2e/isolation.spec.ts` fails on 0.9.20, passes on
+  0.13.3, and runs in CI.
+- **Was it used?** This lists the runs still in the database that used someone else's
+  assistant. Runs of deleted conversations or assistants are not there.
+
+  ```sql
+  SELECT r.created_at, r.user_id AS ran_by, a.user_id AS owner, a.name
+  FROM runs r JOIN assistant a USING (assistant_id)
+  WHERE r.user_id <> a.user_id AND a.user_id <> 'system';
+  ```
+
+  If a system prompt held anything secret, replace that secret.
+
+The upgrade also brings in the fixes for other
+[Aegra security advisories](https://github.com/aegra/aegra/security/advisories), among
+them a server that started **without authentication** when its auth module failed to load
+([GHSA-9m3w-47v5-v54c](https://github.com/aegra/aegra/security/advisories/GHSA-9m3w-47v5-v54c),
+fixed in 0.12.0) and access to other users' threads through a run's config
+([GHSA-6jj8-957m-v2hr](https://github.com/aegra/aegra/security/advisories/GHSA-6jj8-957m-v2hr),
+fixed in 0.13.1).
+
+#### Run webhooks are turned off
+
+- **Affected:** no version of this template as published. Aegra only started sending
+  webhooks in 0.12.0; up to then it stored the URL of a cron job's webhook and never
+  called it. **You are affected if you upgraded Aegra to 0.12.0 or later yourself**, which
+  the template's `aegra-api>=0.9.20` allowed.
+- **Impact:** any signed-in user could have the server send a request, with the run's
+  result, to a URL of their choice. That path does not go through this project's
+  `url_guard`.
+- **Fix:** `"disable_webhooks": true` under `http` in `backend/aegra.json`. Requests that
+  set a webhook now get a 422. If you cannot upgrade yet, add that line.
+
+### Fixed
+
+- **Delegated tasks use the conversation's model.** The `deep_agent` subagent always
+  called `claude-sonnet-4-6` with the `ANTHROPIC_API_KEY` environment variable, whatever
+  model was selected, and failed without it. It now resolves the model, key and base URL
+  like the main agent. **Delegations are billed to the selected model's provider.**
+
+### Changed
+
+- `make prod-up` backs up an existing database before migrating it.
+- Admin → Models warns about saved models their provider is shutting down.
+- JWTs are handled by PyJWT instead of python-jose. Existing sessions stay valid.
+- Dependency versions and breaking changes:
+  [docs/upgrade-2026-12.md](docs/upgrade-2026-12.md).
