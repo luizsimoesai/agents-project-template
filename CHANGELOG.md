@@ -54,6 +54,10 @@ that backup. No variable was added to or removed from `backend/.env` or `.env.pr
 **Upgrade if you run v0.1.0, v0.1.1 or any earlier commit of `main`, and your install has
 more than one user.**
 
+The security advisory
+[GHSA-vfvc-g29j-j74q](https://github.com/luizsimoesai/agents-project-template/security/advisories/GHSA-vfvc-g29j-j74q)
+has the full description and the limits of the SQL query below.
+
 #### A user could run another user's assistant
 
 - **Affected:** this template up to and including v0.1.1, which installs Aegra 0.9.20 or
