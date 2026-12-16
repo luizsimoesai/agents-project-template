@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { useAuthStore } from "@/lib/store/auth"
-import { changePassword } from "./auth"
+import { changePassword, login } from "./auth"
 
 beforeEach(() => {
   useAuthStore.setState({ accessToken: "live-token", user: null })
@@ -54,5 +54,18 @@ describe("changePassword", () => {
     await expect(
       changePassword("password123", "brand-new-password"),
     ).rejects.toThrow("Failed to change password")
+  })
+})
+
+describe("login", () => {
+  it("reports refused credentials without trying to renew a session", async () => {
+    useAuthStore.setState({ accessToken: null, user: null })
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: "unauthorized", message: "Invalid credentials" }), { status: 401 }),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    await expect(login("ada@example.com", "wrong-password-1")).rejects.toThrow("Invalid credentials")
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

@@ -3,6 +3,13 @@
 Notable changes to this template. To move an existing install to a new version, follow
 [Upgrading an existing install](README.md#upgrading-an-existing-install).
 
+## Unreleased
+
+### Fixed
+
+- A wrong email or password shows "Invalid credentials". The sign-in page used to reload
+  without saying anything.
+
 ## v0.3.0 (2026-12-15)
 
 A new chat, human approval for tools, and current frontend packages.
