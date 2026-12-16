@@ -31,6 +31,14 @@ describe("describeRunError", () => {
     expect(describeRunError(streamError("MissingCredentialError"), model)).toMatch(/No API key/)
   })
 
+  it("reads the event Aegra sends when a run fails mid-stream", () => {
+    const event = (error: string) => ({ error, message: `${error}: execution failed` })
+    expect(describeRunError(event("MissingCredentialError"))).toMatch(/No API key/)
+    expect(describeRunError({ message: "MissingCredentialError: execution failed" })).toMatch(/No API key/)
+    expect(describeRunError(event("RuntimeError"))).toMatch(/could not answer/)
+    expect(describeRunError(null)).toMatch(/could not answer/)
+  })
+
   it("reads the type from Aegra's 'Type: execution failed' message too", () => {
     expect(describeRunError(new Error("MissingCredentialError: execution failed"))).toMatch(
       /No API key is configured/,

@@ -32,8 +32,12 @@ export interface RunModel {
 }
 
 function errorType(err: unknown): string | undefined {
-  if (!(err instanceof Error)) return undefined
-  return err.name in MESSAGES ? err.name : err.message.split(":", 1)[0]!.trim()
+  // A run that fails mid-stream arrives as Aegra's event: {error: type, message}.
+  const { name, error, message } = Object(err) as Record<string, unknown>
+  for (const type of [name, error]) {
+    if (typeof type === "string" && type in MESSAGES) return type
+  }
+  return typeof message === "string" ? message.split(":", 1)[0]!.trim() : undefined
 }
 
 export function describeRunError(err: unknown, model?: RunModel): string {
