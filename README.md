@@ -114,7 +114,7 @@ model, `qwen3.5:0.8b` by default; set `SCREENSHOT_MODEL` to use another).
 
 - [Docker](https://docs.docker.com/get-docker/) (running)
 - [uv](https://docs.astral.sh/uv/getting-started/installation/)
-- [Node.js](https://nodejs.org/) 24 LTS with npm (22.22.2 or later also works)
+- [Node.js](https://nodejs.org/) 24 LTS (24.15 or later) with npm; 22.22.2 or later and 26 also work
 - `make` (preinstalled on macOS and Linux; on Windows use [WSL](#windows))
 
 ---

@@ -70,6 +70,22 @@ because their minor releases change behaviour.
 | tailwindcss | 4.2.2 → 4.3.5 | | @playwright/test | 1.65.1 → 1.66.0 | |
 | zustand | 5.0.12 → 5.1.0 | | shadcn | 4.23.0 → 4.24.1 | |
 
+The supported Node versions are now declared in `engines` (`package.json`). The limit
+comes from jsdom 31: 22.22.2, 24.15 or 26, and later releases of each.
+
+### shadcn components
+
+Every file in `src/components/ui` was compared with the registry
+(`npx shadcn add <name> --diff`).
+
+- **Updated:** `button`, `card`, `field` and `table`. Style changes only.
+- **Kept as they are:** `select` and `tabs` are this project's own simpler versions,
+  `sonner` uses our `ThemeProvider` instead of `next-themes`, and `form` is no longer in
+  the registry.
+- **Not adopted:** the registry now imports `cn` from a package of the same name, which
+  replaces `clsx` and `tailwind-merge`. Ours stays in `src/lib/utils.ts`. When adding a
+  component, point that import back to `@/lib/utils`.
+
 ## Breaking changes and how they were handled
 
 - **DeepAgents 0.7 dropped `write_todos`, its base prompt and added `delete`.**
@@ -85,6 +101,13 @@ because their minor releases change behaviour.
   `sqlalchemy[asyncio]`.
 - **Aegra runs new migrations on start** (assistant config index, thread TTL table).
   The index migration has no guaranteed way back: take a backup first.
+
+- **jest-dom 8 no longer adds its matcher types to Vitest by itself.** `vitest.setup.ts`
+  imports `@testing-library/jest-dom/vitest`. An incremental `tsc -b` can miss this kind of
+  error after a dependency change; `npx tsc -b --force` does not.
+- **MSW 3 renamed `onUnhandledRequest` to `onUnhandledFrame`.** Three test files use the new
+  name, so a request without a mock still fails the test.
+- **React Router 8, Vitest 5, jsdom 31 and TypeScript 7** needed no change in the app's code.
 
 ## Isolation between users
 
@@ -150,5 +173,6 @@ No variable was added to or removed from `backend/.env` or `.env.prod`.
   need `context_window` set by hand.
 - **Aegra 0.14.** Check that `/mcp` stays off (the key is already set and tested),
   the thread values migration, and the stricter run context.
+- **shadcn's `cn` package**, to replace `clsx` and `tailwind-merge`.
 - **Postgres 19** and a newer Python image.
 - **`interrupt_mode="per_call"`**, announced as a future LangChain default.
