@@ -193,6 +193,16 @@ The chat moved from the SDK's `useStream` to assistant-ui (`@assistant-ui/react`
 - `approval_agent` is a separate graph; `basic_agent` and `deep_agent` did not change.
 - Sending a message instead of answering cancels the pending tool call; it does not run.
 
+## Tested on an existing install
+
+The version before v0.2.0 was installed with Docker and used through Ollama, then upgraded
+to this branch from its own backup. In a browser, the old conversation opened with its tool
+call, continued, regenerated an answer, and stopped a run (`interrupted` in the database).
+`scripts/ci-prod-smoke.sh` passed on an empty install. This branch adds no migration and no
+environment variable.
+
+Not tested: real conversations with OpenAI and Anthropic, for lack of keys.
+
 ## Known limits
 
 In the light theme, the brand colour (#2a9d8f) as small text does not reach the WCAG

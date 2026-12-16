@@ -24,6 +24,7 @@ Notable changes to this template. To move an existing install to a new version, 
 
 - A conversation keeps the name you gave it. The chat used to replace it after the next
   answer.
+- A message the server refuses goes back to the input instead of being lost.
 - The sidebar's icon links and buttons have accessible names.
 
 ## v0.2.0 (2026-12-15)

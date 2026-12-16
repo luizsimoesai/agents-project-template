@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react"
-import type { RemoteThreadListAdapter } from "@assistant-ui/react"
+import type { AssistantRuntime, RemoteThreadListAdapter } from "@assistant-ui/react"
 import { type LangChainMessage, useLangGraphRuntime } from "@assistant-ui/react-langgraph"
 import { createRunStream, findCheckpoint, loadConversation, type SelectedModel } from "./conversation"
 
@@ -41,6 +41,8 @@ export function useChatRuntime({ threadId, assistantId, ...current }: ChatRuntim
     latest.current = current
   })
 
+  const runtimeRef = useRef<AssistantRuntime>(null)
+
   const handlers = useMemo(() => {
     let model: SelectedModel | null = null
     const onRunError = (error: unknown) => latest.current.onRunError(error, model)
@@ -54,6 +56,11 @@ export function useChatRuntime({ threadId, assistantId, ...current }: ChatRuntim
           latest.current.onRunStart?.()
         },
         onFailure: onRunError,
+        onRefused: (text) => {
+          const composer = runtimeRef.current?.thread.composer
+          // Not over something typed in the meantime.
+          if (composer && !composer.getState().text) composer.setText(text)
+        },
       }),
       load: async (id: string, config?: { signal: AbortSignal }) => {
         try {
@@ -75,11 +82,15 @@ export function useChatRuntime({ threadId, assistantId, ...current }: ChatRuntim
     }
   }, [threadId, assistantId])
 
-  return useLangGraphRuntime({
+  const runtime = useLangGraphRuntime({
     ...handlers,
     threadId,
     isSendDisabled: current.isSendDisabled,
     unstable_threadListAdapter: routeThreads,
     unstable_allowCancellation: true,
   })
+  useEffect(() => {
+    runtimeRef.current = runtime
+  })
+  return runtime
 }

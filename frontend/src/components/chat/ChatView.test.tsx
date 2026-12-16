@@ -175,6 +175,21 @@ describe("ChatView run errors", () => {
   })
 })
 
+describe("ChatView refused runs", () => {
+  it("gives the text back when the server refuses the run", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {}) // logged by assistant-ui
+    await openChat()
+    nextRun(() => {
+      throw new Error("Service unavailable")
+    })
+    await send("A long question")
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not answer/)
+    await waitFor(() => expect(input()).toHaveValue("A long question"))
+    const conversation = screen.getByRole("region", { name: "Conversation" })
+    expect(within(conversation).queryByText("A long question")).toBeNull()
+  })
+})
+
 describe("ChatView agent tools", () => {
   const call = (name: string, args: object) => ({ id: `c-${name}`, name, args, type: "tool_call" })
   const result = (name: string, content: string) => ({

@@ -72,6 +72,8 @@ interface RunOptions {
   onStart: (model: SelectedModel | null) => void
   /** Failures outside the stream's own "error" events, e.g. a refused request. */
   onFailure: (error: unknown) => void
+  /** It failed before any event, so assistant-ui takes the sent message off the screen. */
+  onRefused: (text: string) => void
 }
 
 export function createRunStream({
@@ -80,11 +82,13 @@ export function createRunStream({
   getModel,
   onStart,
   onFailure,
+  onRefused,
 }: RunOptions): LangGraphStreamCallback<LangChainMessage> {
   return async function* (messages, { abortSignal, command, checkpointId }) {
     const model = getModel()
     onStart(model)
     let runId: string | undefined
+    let started = false
     // Closing the connection already cancels the run; asking for it as well
     // covers proxies that keep the connection to the server open.
     const cancelRun = () => {
@@ -108,6 +112,7 @@ export function createRunStream({
         }),
       })
       for await (const event of events) {
+        started = true
         if (event.event === "values") yield { ...event, data: exposeModels(event.data) }
         else if (event.event === "updates") {
           const nodes = Object.entries(event.data ?? {}).map(([node, update]) => [node, exposeModels(update)])
@@ -115,7 +120,11 @@ export function createRunStream({
         } else yield event
       }
     } catch (error) {
-      if (!abortSignal.aborted) onFailure(error)
+      if (!abortSignal.aborted) {
+        onFailure(error)
+        const sent = messages.at(-1)
+        if (!started && sent?.type === "human" && typeof sent.content === "string") onRefused(sent.content)
+      }
       throw error
     } finally {
       abortSignal.removeEventListener("abort", cancelRun)
