@@ -65,55 +65,34 @@ export async function tryRefresh(): Promise<boolean> {
   return refreshPromise
 }
 
-export async function apiClient(
-  path: string,
-  { base = "api", ...options }: RequestInit & { base?: ApiBase } = {}
-): Promise<Response> {
-  const url = `${base === "langgraph" ? LANGGRAPH_URL : API_URL}${path}`
+/**
+ * `fetch` with the session: sends the access token and, on a 401, refreshes it
+ * once and repeats the request. Both `apiClient` and the LangGraph SDK use it,
+ * so there is one place that decides what an expired session does.
+ */
+export async function authFetch(url: string | URL, options: RequestInit = {}): Promise<Response> {
   const tokenAtStart = useAuthStore.getState().accessToken
-
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...(options.headers as Record<string, string>),
-  }
-
-  if (tokenAtStart) {
-    headers["Authorization"] = `Bearer ${tokenAtStart}`
-  }
+  const { authorization: _ignored, ...headers } = Object.fromEntries(new Headers(options.headers))
 
   // credentials:"include" is required for cross-origin requests so the
   // browser sends the HttpOnly refresh cookie to /auth/refresh and /auth/logout.
-  const res = await fetch(url, {
-    ...options,
-    headers,
-    credentials: "include",
-  })
+  const send = (token: string | null) =>
+    fetch(url, {
+      ...options,
+      headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
+      credentials: "include",
+    })
 
+  const res = await send(tokenAtStart)
   if (res.status !== 401) return res
 
   // If the token in the store has changed since we issued the request, a
   // concurrent refresh already rotated it — just retry with the new token
   // and skip triggering another refresh.
   const currentToken = useAuthStore.getState().accessToken
-  if (currentToken && currentToken !== tokenAtStart) {
-    headers["Authorization"] = `Bearer ${currentToken}`
-    return fetch(url, {
-      ...options,
-      headers,
-      credentials: "include",
-    })
-  }
+  if (currentToken && currentToken !== tokenAtStart) return send(currentToken)
 
-  const refreshed = await tryRefresh()
-  if (refreshed) {
-    const { accessToken: newToken } = useAuthStore.getState()
-    if (newToken) headers["Authorization"] = `Bearer ${newToken}`
-    return fetch(url, {
-      ...options,
-      headers,
-      credentials: "include",
-    })
-  }
+  if (await tryRefresh()) return send(useAuthStore.getState().accessToken)
 
   // Refresh failed — clear auth and redirect. Throw so callers don't try to
   // parse a 401 response body while navigation is in progress.
@@ -122,6 +101,16 @@ export async function apiClient(
     window.location.href = "/login"
   }
   throw new ApiAuthError()
+}
+
+export async function apiClient(
+  path: string,
+  { base = "api", headers, ...options }: RequestInit & { base?: ApiBase } = {}
+): Promise<Response> {
+  return authFetch(`${base === "langgraph" ? LANGGRAPH_URL : API_URL}${path}`, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(headers as Record<string, string>) },
+  })
 }
 
 export class ApiAuthError extends Error {
