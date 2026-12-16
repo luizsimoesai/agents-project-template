@@ -1,4 +1,4 @@
-import { formatRetirementDate } from "@/lib/model-retirement"
+import { type CatalogueModel, findCatalogueReplacement, formatRetirementDate } from "@/lib/model-retirement"
 import type { ModelRetirement } from "@/lib/types"
 
 /**
@@ -18,6 +18,8 @@ const MESSAGES: Record<string, string> = {
     "This model is not available. An admin can add it in Admin → Models, or pick another model.",
   ModelShutDownError:
     "This model was shut down by its provider. Pick another model, or ask an admin to add a replacement in Admin → Models.",
+  CheckpointNotFound:
+    "This message cannot be edited or regenerated any more. Send a new one instead.",
   ContextOverflowError:
     "The message and the assistant's instructions do not fit this model's context window. Send a shorter message, pick a model with a larger window, or ask an admin to check context_window in Admin → Models.",
 }
@@ -32,15 +34,27 @@ export interface RunModel {
 }
 
 function errorType(err: unknown): string | undefined {
-  if (!(err instanceof Error)) return undefined
-  return err.name in MESSAGES ? err.name : err.message.split(":", 1)[0]!.trim()
+  // A run that fails mid-stream arrives as Aegra's event: {error: type, message}.
+  const { name, error, message } = Object(err) as Record<string, unknown>
+  for (const type of [name, error]) {
+    if (typeof type === "string" && type in MESSAGES) return type
+  }
+  return typeof message === "string" ? message.split(":", 1)[0]!.trim() : undefined
 }
 
-export function describeRunError(err: unknown, model?: RunModel): string {
+/** `catalogue`: where to look for a model to suggest in place of one that was shut down. */
+export function describeRunError(
+  err: unknown,
+  model?: RunModel,
+  catalogue: CatalogueModel[] = [],
+): string {
   const type = errorType(err)
   if (type === "ModelShutDownError" && model?.retirement) {
     const { date, replacement } = model.retirement
-    return `${model.model_id} was shut down by its provider on ${formatRetirementDate(date)}. Pick another model: the provider suggests ${replacement}. If it is not in the list, ask an admin to add it in Admin → Models.`
+    const shutDown = `${model.model_id} was shut down by its provider on ${formatRetirementDate(date)}.`
+    const available = findCatalogueReplacement(model.model_id, model.retirement, catalogue)
+    if (available) return `${shutDown} Pick another model: we suggest ${available}.`
+    return `${shutDown} Pick another model: the provider suggests ${replacement}. If it is not in the list, ask an admin to add it in Admin → Models.`
   }
   return (type && MESSAGES[type]) || GENERIC
 }

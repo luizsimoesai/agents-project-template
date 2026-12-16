@@ -77,6 +77,7 @@ function ThreadItem({
         <>
           <input
             ref={inputRef}
+            aria-label="Conversation name"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -85,13 +86,15 @@ function ThreadItem({
           />
           <button
             type="button"
+            aria-label="Save name"
             onClick={confirm}
-            className="shrink-0 w-5 h-5 flex items-center justify-center rounded text-[#2a9d8f] hover:bg-[#2a9d8f]/10"
+            className="shrink-0 w-5 h-5 flex items-center justify-center rounded text-brand-text hover:bg-[#2a9d8f]/10"
           >
             <Check size={12} />
           </button>
           <button
             type="button"
+            aria-label="Cancel rename"
             onClick={(e) => { e.stopPropagation(); cancel() }}
             className="shrink-0 w-5 h-5 flex items-center justify-center rounded text-muted-foreground/60 hover:bg-white/10"
           >
@@ -189,7 +192,7 @@ export function DualSidebar() {
               <div className="px-2 pt-2 pb-1">
                 <Link
                   to={`/assistants/${assistantId}/threads`}
-                  className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md text-[13px] font-medium text-[#2a9d8f] border border-[#2a9d8f]/40 hover:bg-[#2a9d8f]/10 hover:border-[#2a9d8f]/60 transition-colors no-underline"
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md text-[13px] font-medium text-brand-text border border-[#2a9d8f]/40 hover:bg-[#2a9d8f]/10 hover:border-[#2a9d8f]/60 transition-colors no-underline"
                 >
                   <Plus size={13} />
                   <span>New conversation</span>
@@ -199,11 +202,11 @@ export function DualSidebar() {
 
             {/* Thread list */}
             <div className="flex-1 overflow-y-auto py-2 px-2">
-              <p className="px-2 py-1 text-[10px] font-mono uppercase tracking-[0.2em] text-foreground/50 select-none">
+              <p className="px-2 py-1 text-[10px] font-mono uppercase tracking-[0.2em] text-foreground/75 select-none">
                 Conversations
               </p>
               {threads?.length === 0 && (
-                <p className="px-2 py-3 text-xs text-foreground/60 font-mono text-center">
+                <p className="px-2 py-3 text-xs text-foreground/75 font-mono text-center">
                   No conversations yet.
                 </p>
               )}

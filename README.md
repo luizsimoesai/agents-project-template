@@ -14,10 +14,14 @@ Instead of wiring authentication, persistence, model selection, and a chat UI fr
 scratch every time you start a new agent, clone this template and get a complete,
 opinionated foundation that already works end to end:
 
-- **Two ready-to-use agents.** A `basic_agent` built with LangChain's `create_agent`
-  ReAct loop (tools + LLM), and a `deep_agent` built with **DeepAgents'**
+- **Three ready-to-use agents.** A `basic_agent` built with LangChain's `create_agent`
+  ReAct loop (tools + LLM), a `deep_agent` built with **DeepAgents'**
   `create_deep_agent` for planning and sub-agent delegation on complex, multi-step
-  tasks. Both are exposed through the LangGraph API.
+  tasks, and an `approval_agent` that asks before it acts (its `send_email` is a
+  demonstration: nothing is sent). All are exposed through the LangGraph API.
+- **A complete chat, on [assistant-ui](https://www.assistant-ui.com).** Streaming, real
+  cancellation, editing and regenerating, Markdown with highlighted code, and a UI for
+  plans, delegated tasks and approvals.
 - **Runtime model selection across providers.** Swap the underlying LLM per assistant
   without touching code — Anthropic, OpenAI, OpenRouter, or a local Ollama model —
   through a LangChain `init_chat_model` layer driven by configuration. Provider keys can
@@ -40,7 +44,7 @@ product unique.
 ```mermaid
 flowchart TB
     subgraph Client["Frontend — Vite + React Router + React 19 (:3000)"]
-        UI["Chat UI · Assistant picker · Admin panel"]
+        UI["Chat UI (assistant-ui) · Assistant picker · Admin panel"]
     end
 
     subgraph Server["Backend — Aegra server (:2026)"]
@@ -52,6 +56,7 @@ flowchart TB
             direction LR
             BASIC["basic_agent<br/>LangChain create_agent (ReAct)"]
             DEEP["deep_agent<br/>DeepAgents create_deep_agent<br/>(planning + sub-agents)"]
+            APPROVAL["approval_agent<br/>create_agent + human approval"]
         end
 
         MODEL["Model layer<br/>LangChain init_chat_model<br/>runtime provider selection"]
@@ -67,7 +72,7 @@ flowchart TB
     DB[("PostgreSQL<br/>SQLAlchemy + Alembic")]
 
     UI -->|"JWT · credentials: include"| REST
-    UI -->|"streaming (useStream)"| LG
+    UI -->|"streaming (SSE)"| LG
     LG --> Agents
     Agents --> MODEL
     MODEL --> ANTH
@@ -114,7 +119,7 @@ model, `qwen3.5:0.8b` by default; set `SCREENSHOT_MODEL` to use another).
 
 - [Docker](https://docs.docker.com/get-docker/) (running)
 - [uv](https://docs.astral.sh/uv/getting-started/installation/)
-- [Node.js](https://nodejs.org/) 24 LTS with npm (22.22.2 or later also works)
+- [Node.js](https://nodejs.org/) 24 LTS (24.15 or later) with npm; 22.22.2 or later and 26 also work
 - `make` (preinstalled on macOS and Linux; on Windows use [WSL](#windows))
 
 ---
@@ -284,8 +289,8 @@ curl -X POST http://localhost:2026/api/v1/auth/login \
 ```
 
 Then create the assistant (the model goes in `context`; Aegra rejects
-`config.configurable` and `context` together) against one of the registered graphs (`basic_agent` or
-`deep_agent` — see `aegra.json`):
+`config.configurable` and `context` together) against one of the registered graphs (`basic_agent`,
+`deep_agent` or `approval_agent`; see `aegra.json`):
 
 ```bash
 curl -X POST http://localhost:2026/assistants \
@@ -347,6 +352,7 @@ The template uses a two-file convention to expose new graphs to the end user:
   "graphs": {
     "basic_agent": "./src/agent/basic_agent/graph.py:graph",
     "deep_agent":  "./src/agent/deep_agent/graph.py:graph",
+    "approval_agent": "./src/agent/approval_agent/graph.py:graph",
     "my_agent":    "./src/agent/my_agent/graph.py:graph"
   }
 }
@@ -369,6 +375,52 @@ The assistant creation select uses this array — adding an entry here makes the
 
 ---
 
+## Adding a UI for a tool
+
+Every tool call already has a UI: its name, arguments, state and, on click, its result. To
+give one tool its own component:
+
+**1. Write the component** in `frontend/src/components/chat/tool-uis/`:
+
+```tsx
+import type { ToolCallMessagePartProps } from "@assistant-ui/react"
+import { ToolFallback } from "./ToolFallback"
+
+export function WeatherCard(props: ToolCallMessagePartProps) {
+  const { city } = props.args as { city?: string }
+  // Arguments stream in, so they can be incomplete; `result` is undefined until the tool ends.
+  if (props.isError || !city) return <ToolFallback {...props} />
+  return <p>{city}: {props.result === undefined ? "checking..." : String(props.result)}</p>
+}
+```
+
+**2. Register it** in `tool-uis/index.ts`, under the name the model sees (the Python
+function's name):
+
+```ts
+export const toolUIs = { task: SubagentTask, write_todos: TodoList, get_weather: WeatherCard }
+```
+
+### Asking for approval
+
+Add LangChain's `HumanInTheLoopMiddleware` to the graph, as
+`backend/src/agent/approval_agent/graph.py` does:
+
+```python
+HumanInTheLoopMiddleware(
+    interrupt_on={"delete_file": {"allowed_decisions": ["approve", "reject"]}}
+)
+```
+
+The chat shows the tool's arguments with Approve and Reject; no frontend code is needed. The
+tool runs only after Approve, the request survives a reload, and sending another message
+instead cancels it. Offer only these two decisions: the chat has no form to edit arguments.
+
+A graph that calls LangGraph's `interrupt(value)` itself gets a generic card with the value.
+Approve resumes it with `True` and Reject with `False`.
+
+---
+
 ## Project stack
 
 | Layer     | Technology                                              |
@@ -379,6 +431,7 @@ The assistant creation select uses this array — adding an entry here makes the
 | Database  | PostgreSQL + SQLAlchemy + Alembic                       |
 | Auth      | JWT — access + refresh, rotation with replay detection  |
 | Frontend  | Vite + React Router + React 19 + Tailwind v4            |
+| Chat      | assistant-ui on the LangGraph SDK · Shiki               |
 | Deploy    | Docker Compose + Caddy (automatic HTTPS) + daily backups |
 | Tests     | pytest · Vitest · Playwright (fake LLM, isolated stack)  |
 

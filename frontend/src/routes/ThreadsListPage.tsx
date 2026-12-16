@@ -63,11 +63,8 @@ export default function ThreadsListPage() {
         )}
         <ChatInput
           onSubmit={handleSubmit}
-          onStop={() => {}}
-          isStreaming={createThread.isPending}
           disabled={createThread.isPending}
           models={models}
-          centered
         />
       </div>
     </div>

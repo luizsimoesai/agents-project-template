@@ -5,7 +5,8 @@
   ],
   "graphs": {
     "basic_agent": "./src/agent/basic_agent/graph.py:graph",
-    "deep_agent": "./src/agent/deep_agent/graph.py:graph"
+    "deep_agent": "./src/agent/deep_agent/graph.py:graph",
+    "approval_agent": "./src/agent/approval_agent/graph.py:graph"
   },
   "http": {
     "app": "./src/main.py:app",

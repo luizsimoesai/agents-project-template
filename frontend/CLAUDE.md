@@ -38,9 +38,21 @@ The gate is the only thing that leaves `/setup`. Pages change the status (`useSe
 
 Steps: `account` → `providers` → `models` → `assistant` → `summary` (`WIZARD_STEPS` in `StepIndicator.tsx`). The server stores the current step (`app_settings`), so a reload resumes there; `viewing` in `SetupPage` only tracks "Back". Saving or deleting a provider key opens `ConfirmPasswordDialog`. `AssistantFields` is shared with the Admin assistant form and writes the model to `context.model`.
 
+## Chat (`src/components/chat/`)
+
+- `useChatRuntime.ts` builds assistant-ui's runtime; `conversation.ts` holds the Aegra calls (history, run stream, cancel, checkpoint lookup). The SDK client (`src/lib/api/langgraph.ts`) uses `authFetch`, so token, single-flight refresh and redirect are the same as for REST. Do not add another fetch path.
+- The runtime is the only source of messages. The sidebar, names and deletion stay on React Query; `routeThreads` only tells assistant-ui that the route's thread exists.
+- Every run, also a regeneration or an approval, sends the currently selected model in `config.configurable`.
+- Editing and regenerating branch from the checkpoint before the message (`findCheckpoint`), which throws when there is none: without it the server would append.
+- Decide whether an approval is pending from the state's interrupts, never from the thread's status: Aegra also marks a cancelled run `interrupted`.
+- assistant-ui exposes only `additional_kwargs.metadata` of a message; `exposeModel` moves `model_id` there for the model chip.
+- `Thread.tsx` and `Composer.tsx` are our own, on assistant-ui primitives. `ComposerFrame` is shared with `ChatInput`, which starts a conversation.
+- Tool UIs: `tool-uis/index.ts`, by tool name; `ToolFallback` for the rest; `ToolApproval` for any call that waits for approval; `InterruptCard` for pauses no tool call shows.
+- Tests: `chat-test-utils.ts` has a fake SDK client and event builders; mock `@/lib/api/langgraph` with it.
+
 ## Conventions
 
 - React Compiler is on: a child component given a react-hook-form `form` object reads errors and values with `useFormState` / `useWatch`.
 - API errors go through `throwOnError` (`src/lib/api/errors.ts`).
-- LangGraph calls use `apiClient(path, { base: "langgraph" })`; streaming uses `LANGGRAPH_URL`.
+- LangGraph calls use `apiClient(path, { base: "langgraph" })`; the chat uses `langgraphClient`.
 - Tests: Vitest (`npm run test:run`) with `renderSetup(ui, status?, { gate })` from `src/components/setup/test-utils.tsx`; Playwright specs in `e2e/` run only through `make e2e`.

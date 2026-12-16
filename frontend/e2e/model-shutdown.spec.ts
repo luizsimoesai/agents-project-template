@@ -77,7 +77,15 @@ test("the chat names a model that was shut down and its replacement", async ({ p
 
     const alert = page.getByRole("alert")
     await expect(alert).toContainText("openai:gpt-4 was shut down by its provider on Oct 23, 2026")
-    await expect(alert).toContainText("suggests gpt-5.6-sol")
+    await expect(alert).toContainText("the provider suggests gpt-5.6-sol")
+
+    // With a model of the same line in the catalogue, that one is suggested.
+    query(`INSERT INTO llm_models (display_name, model_id, provider, is_active, is_default)
+           VALUES ('GPT-6.2 Sol', 'openai:gpt-6.2-sol', 'openai', true, false)`)
+    await page.reload()
+    await page.getByRole("textbox").fill("Hello again")
+    await page.getByRole("textbox").press("Enter")
+    await expect(alert).toContainText("we suggest openai:gpt-6.2-sol")
   } finally {
     openai.close()
   }

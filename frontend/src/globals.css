@@ -11,6 +11,11 @@
   --font-mono: var(--font-inter);
   --font-heading: var(--font-inter);
   --color-brand: var(--brand);
+  --color-brand-text: var(--brand-text);
+  /* Only the text-* utilities: backgrounds and borders keep the palette's colour. */
+  --text-color-primary: var(--primary-text);
+  --text-color-accent: var(--accent-text);
+  --text-color-destructive: var(--destructive-text);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -62,6 +67,11 @@
   --font-inter: "Inter Variable";
   /* Brand: Verdigris */
   --brand: #2a9d8f;
+  /* The same green for text: dark enough to read on the light surfaces. */
+  --brand-text: #1a6b62;
+  --primary-text: #1a6b62;
+  --accent-text: #8a4a12;
+  --destructive-text: #a63d22;
 
   /* Backgrounds: warm sand tint */
   --background: oklch(0.96 0.018 85);      /* off-white warm sand */
@@ -77,7 +87,7 @@
 
   /* Primary: Verdigris */
   --primary: oklch(0.58 0.098 185);        /* #2a9d8f */
-  --primary-foreground: oklch(0.98 0.005 85);
+  --primary-foreground: oklch(0.15 0.020 220); /* dark: white does not reach 4.5:1 on this green */
 
   /* Secondary: Jasmine golden */
   --secondary: oklch(0.88 0.072 80);       /* warm jasmine tint */
@@ -122,6 +132,11 @@
 }
 
 .dark {
+  --brand-text: #2a9d8f;
+  --primary-text: var(--primary);
+  --accent-text: var(--accent);
+  --destructive-text: var(--destructive);
+
   /* Dark slate — medium-dark grays with a subtle cool tint */
   --background: oklch(0.21 0.010 230);     /* dark slate gray */
   --foreground: oklch(0.95 0.008 75);      /* near-white, slightly warm */
@@ -218,4 +233,11 @@
     @apply bg-background text-foreground;
     font-family: var(--font-inter), system-ui, sans-serif;
   }
+}
+/* Code colours, both themes at once (CodeBlock.tsx). */
+.shiki-token {
+  color: var(--shiki-light);
+}
+.dark .shiki-token {
+  color: var(--shiki-dark);
 }

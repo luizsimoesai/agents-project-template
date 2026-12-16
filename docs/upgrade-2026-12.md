@@ -70,6 +70,22 @@ because their minor releases change behaviour.
 | tailwindcss | 4.2.2 → 4.3.5 | | @playwright/test | 1.65.1 → 1.66.0 | |
 | zustand | 5.0.12 → 5.1.0 | | shadcn | 4.23.0 → 4.24.1 | |
 
+The supported Node versions are now declared in `engines` (`package.json`). The limit
+comes from jsdom 31: 22.22.2, 24.15 or 26, and later releases of each.
+
+### shadcn components
+
+Every file in `src/components/ui` was compared with the registry
+(`npx shadcn add <name> --diff`).
+
+- **Updated:** `button`, `card`, `field` and `table`. Style changes only.
+- **Kept as they are:** `select` and `tabs` are this project's own simpler versions,
+  `sonner` uses our `ThemeProvider` instead of `next-themes`, and `form` is no longer in
+  the registry.
+- **Not adopted:** the registry now imports `cn` from a package of the same name, which
+  replaces `clsx` and `tailwind-merge`. Ours stays in `src/lib/utils.ts`. When adding a
+  component, point that import back to `@/lib/utils`.
+
 ## Breaking changes and how they were handled
 
 - **DeepAgents 0.7 dropped `write_todos`, its base prompt and added `delete`.**
@@ -85,6 +101,13 @@ because their minor releases change behaviour.
   `sqlalchemy[asyncio]`.
 - **Aegra runs new migrations on start** (assistant config index, thread TTL table).
   The index migration has no guaranteed way back: take a backup first.
+
+- **jest-dom 8 no longer adds its matcher types to Vitest by itself.** `vitest.setup.ts`
+  imports `@testing-library/jest-dom/vitest`. An incremental `tsc -b` can miss this kind of
+  error after a dependency change; `npx tsc -b --force` does not.
+- **MSW 3 renamed `onUnhandledRequest` to `onUnhandledFrame`.** Three test files use the new
+  name, so a request without a mock still fails the test.
+- **React Router 8, Vitest 5, jsdom 31 and TypeScript 7** needed no change in the app's code.
 
 ## Isolation between users
 
@@ -140,6 +163,54 @@ This project adds one migration, a nullable column (`llm_models.context_window`)
 
 No variable was added to or removed from `backend/.env` or `.env.prod`.
 
+## Chat on assistant-ui
+
+The chat moved from the SDK's `useStream` to assistant-ui (`@assistant-ui/react` 0.15.40,
+`@assistant-ui/react-langgraph` 0.14.43, `@assistant-ui/react-markdown` 0.14.27) and Shiki 4.
+
+- **Own components on assistant-ui's primitives**, not the files its registry copies:
+  those bring attachments, voice and dictation, and another look.
+- **One place for the session.** REST and LangGraph calls share `authFetch`
+  (`frontend/src/lib/api/client.ts`): same token, single-flight refresh and redirect.
+- **Stop** cancels the run on the server, not only the stream.
+- **Edit and regenerate** resume from the checkpoint before the message.
+- **Fixed:** the chat replaced a name given by the user after the next answer. It now
+  names only conversations without a name.
+- **Fixed:** the sidebar's icon links and buttons had no accessible name.
+- **Reasoning** is shown collapsed when the model sends it. Nothing asks for it.
+- **A model that was shut down:** the message suggests one from the catalogue first.
+- `react-markdown` and `@langchain/core` left `package.json`; assistant-ui still installs
+  them. `remark-gfm` stays: it is the plugin that gives assistant-ui tables and task lists.
+- Code highlighting loads with the first code block, one language at a time, and uses
+  Shiki's JavaScript engine instead of WebAssembly.
+
+## Plans, delegated tasks and approvals
+
+- `write_todos` is a checklist and `task` a card. The subagent's text does not reach the
+  main conversation: its tokens are not in the stream, only the tool's result is (tested).
+- Approvals use the adapter's support for `HumanInTheLoopMiddleware`, in its default
+  batched mode. A graph's own `interrupt()` gets a generic card.
+- `approval_agent` is a separate graph; `basic_agent` and `deep_agent` did not change.
+- Sending a message instead of answering cancels the pending tool call; it does not run.
+
+## Tested on an existing install
+
+The version before v0.2.0 was installed with Docker and used through Ollama, then upgraded
+to this branch from its own backup. In a browser, the old conversation opened with its tool
+call, continued, regenerated an answer, and stopped a run (`interrupted` in the database).
+`scripts/ci-prod-smoke.sh` passed on an empty install. This branch adds no migration and no
+environment variable.
+
+Not tested: real conversations with OpenAI and Anthropic, for lack of keys.
+
+## Contrast in the light theme
+
+The brand green as text reached 2.4:1 to 3.2:1 on the light surfaces; WCAG AA asks for
+4.5:1. Text now uses `--brand-text`, `#1a6b62` (4.55:1 or more). `#1f7a70` was tried first
+and stops at 3.7:1 on the sidebar. Orange and red text have darker tones too, and buttons
+dark text on the same green. axe now runs in both themes on every checked page, and
+`frontend/e2e/themes.spec.ts` adds the sign-in, picker, profile and admin pages.
+
 ## Next steps
 
 - **Cache the model's window.** The summary and the call each read the credential and the
@@ -150,5 +221,6 @@ No variable was added to or removed from `backend/.env` or `.env.prod`.
   need `context_window` set by hand.
 - **Aegra 0.14.** Check that `/mcp` stays off (the key is already set and tested),
   the thread values migration, and the stricter run context.
+- **shadcn's `cn` package**, to replace `clsx` and `tailwind-merge`.
 - **Postgres 19** and a newer Python image.
 - **`interrupt_mode="per_call"`**, announced as a future LangChain default.

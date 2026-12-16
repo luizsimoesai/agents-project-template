@@ -4,9 +4,18 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from src.agent.fake_model import BLOCKS_TRIGGER, FAKE_REASONING, FAKE_REPLY, build
+from src.agent import fake_model
+from src.agent.fake_model import (
+    BLOCKS_TRIGGER,
+    ERROR_TRIGGER,
+    FAKE_REASONING,
+    FAKE_REPLY,
+    SLOW_TRIGGER,
+    TOOL_TRIGGER,
+    build,
+)
 from src.agent.model import ModelConfig, _load, clear_model_cache
 from src.core.settings import Settings
 from src.services.credential_service import CredentialSource
@@ -51,6 +60,30 @@ def test_replies_in_blocks_when_asked() -> None:
 def test_the_trigger_only_counts_in_the_last_human_message() -> None:
     history = [HumanMessage(BLOCKS_TRIGGER), AIMessage("ok"), HumanMessage("hi")]
     assert build().invoke(history).content == FAKE_REPLY
+
+
+def test_calls_a_tool_once_then_answers() -> None:
+    asked = HumanMessage(TOOL_TRIGGER)
+    chunks = list(build().stream([asked]))
+    whole = chunks[0]
+    for chunk in chunks[1:]:
+        whole += chunk
+    call = whole.tool_calls[0]
+    assert (call["name"], call["args"]) == ("multiply", {"a": 6, "b": 7})
+
+    result = ToolMessage("42", tool_call_id=call["id"])
+    assert build().invoke([asked, whole, result]).content == FAKE_REPLY
+
+
+def test_streams_slowly_when_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fake_model, "SLOW_DELAY", 0)
+    chunks = [c for c in build().stream(SLOW_TRIGGER) if c.content]
+    assert len(chunks) == fake_model.SLOW_WORDS
+
+
+def test_fails_when_asked() -> None:
+    with pytest.raises(RuntimeError, match="asked to fail"):
+        build().invoke(ERROR_TRIGGER)
 
 
 def test_accepts_tools() -> None:

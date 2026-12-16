@@ -83,10 +83,10 @@ const railButtonClass = (active?: boolean, danger?: boolean) =>
   cn(
     "w-10 h-10 rounded-md flex items-center justify-center transition-colors cursor-pointer no-underline",
     active
-      ? "text-[#2a9d8f] bg-[#2a9d8f]/10"
+      ? "text-brand-text bg-[#2a9d8f]/10"
       : danger
         ? "text-foreground/70 hover:text-red-400 hover:bg-red-400/15"
-        : "text-foreground/80 hover:text-white hover:bg-white/10"
+        : "text-foreground/80 hover:text-foreground hover:bg-foreground/10"
   )
 
 function RailButton({
@@ -106,6 +106,7 @@ function RailButton({
     <Tooltip>
       <TooltipTrigger
         type="button"
+        aria-label={label}
         onClick={onClick}
         className={railButtonClass(active, danger)}
       >
@@ -134,6 +135,7 @@ function RailLink({
       {/* Base UI render prop: TooltipTrigger merges its ARIA/ref/handlers
           onto the provided <Link>, so middle-click works natively. */}
       <TooltipTrigger
+        aria-label={label}
         render={<Link to={href} />}
         className={railButtonClass(active)}
       >

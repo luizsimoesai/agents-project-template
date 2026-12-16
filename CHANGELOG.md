@@ -3,6 +3,44 @@
 Notable changes to this template. To move an existing install to a new version, follow
 [Upgrading an existing install](README.md#upgrading-an-existing-install).
 
+## v0.3.0 (2026-12-15)
+
+A new chat, human approval for tools, and current frontend packages.
+
+**To upgrade:** coming from v0.2.0, there is no new migration or environment variable. From
+an older version, read the v0.2.0 notes first. Conversations
+and assistants from earlier versions open in the new chat. If you customized the chat
+components (`ChatMessage` and `ToolCallBadge` are gone), see
+[Adding a UI for a tool](README.md#adding-a-ui-for-a-tool).
+
+### Added
+
+- The chat runs on [assistant-ui](https://www.assistant-ui.com): edit a message, regenerate
+  an answer, copy answers and code, syntax highlighting, collapsed reasoning, and scrolling
+  that stays where you are reading.
+- Stop now cancels the run on the server.
+- `deep_agent` plans appear as a checklist, and delegated tasks in their own card.
+- Tools can wait for a person's approval. The new `approval_agent` shows how, with a
+  simulated `send_email`. See [Adding a UI for a tool](README.md#adding-a-ui-for-a-tool).
+
+### Changed
+
+- React Router 7 → 8, TypeScript 5.9 → 7, Vitest 4 → 5, jsdom 29 → 31 and MSW 2 → 3. All
+  versions: [docs/upgrade-2026-12.md](docs/upgrade-2026-12.md).
+- The message about a model that was shut down suggests a model from your catalogue, and
+  the provider's suggestion only when there is no equivalent.
+
+### Fixed
+
+- A conversation keeps the name you gave it. The chat used to replace it after the next
+  answer.
+- A message the server refuses goes back to the input instead of being lost.
+- Text is readable in the light theme: green, orange and red text use darker tones there
+  (green is `#1a6b62`), and buttons have dark text on the same green. Details keep
+  `#2a9d8f`, and the dark theme keeps its palette.
+- Notifications follow the app's theme instead of always being light.
+- Sidebar icons and the profile's fields have accessible names.
+
 ## v0.2.0 (2026-12-15)
 
 A security and dependency release for the backend. The chat looks the same.

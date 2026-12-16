@@ -28,6 +28,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
+          // Sonner's own red does not reach 4.5:1 on its light background.
+          ...(theme === "light" && { "--error-text": "var(--destructive-text)" }),
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
