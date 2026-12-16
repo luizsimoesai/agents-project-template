@@ -100,20 +100,47 @@ export default function AssistantPickerPage() {
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
             {assistants?.map((a) => (
-              <Link
-                key={a.assistant_id}
-                to={`/assistants/${a.assistant_id}/threads`}
-                aria-label={`Select ${a.name}`}
-                className="group relative bg-card border border-border/60 rounded-lg p-5 text-left cursor-pointer hover:border-[#2a9d8f]/50 hover:bg-[#2a9d8f]/5 transition-colors min-h-40 flex flex-col no-underline text-inherit"
-              >
-                {/* Edit / delete — appear on hover.
-                    preventDefault stops the parent <Link>'s navigation when
-                    these inline actions fire. */}
-                <div className="absolute top-3 right-3 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div key={a.assistant_id} className="group relative">
+                <Link
+                  to={`/assistants/${a.assistant_id}/threads`}
+                  className="h-full bg-card border border-border/60 rounded-lg p-5 text-left cursor-pointer hover:border-[#2a9d8f]/50 hover:bg-[#2a9d8f]/5 transition-colors min-h-40 flex flex-col no-underline text-inherit"
+                >
+                  {/* Assistant icon */}
+                  {(() => {
+                    const AssistantIcon = getAssistantIcon(a.metadata?.icon as string)
+                    return (
+                      <div className="w-10 h-10 rounded-md bg-[#2a9d8f] flex items-center justify-center mb-3 shrink-0">
+                        <AssistantIcon size={20} className="text-white" />
+                      </div>
+                    )
+                  })()}
+
+                  {/* Name */}
+                  <p className="text-base font-semibold text-foreground truncate">
+                    {a.name}
+                  </p>
+
+                  {/* Description */}
+                  {a.description && (
+                    <p className="text-sm text-muted-foreground mt-1.5 line-clamp-3 leading-relaxed">
+                      {a.description}
+                    </p>
+                  )}
+
+                  <div className="flex-1" />
+
+                  {/* Graph type badge */}
+                  <span className="text-[11px] text-accent font-medium">
+                    {getGraphType(a.graph_id)?.label ?? a.graph_id}
+                  </span>
+                </Link>
+
+                {/* Beside the link, not inside it. Appear on hover or keyboard focus. */}
+                <div className="absolute top-3 right-3 flex gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                   <button
                     type="button"
                     aria-label="Edit assistant"
-                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); openEdit(a) }}
+                    onClick={() => openEdit(a)}
                     className="w-7 h-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent"
                   >
                     <Pencil size={15} />
@@ -121,42 +148,13 @@ export default function AssistantPickerPage() {
                   <button
                     type="button"
                     aria-label="Delete assistant"
-                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); setDeleteTarget(a) }}
+                    onClick={() => setDeleteTarget(a)}
                     className="w-7 h-7 rounded flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                   >
                     <Trash2 size={15} />
                   </button>
                 </div>
-
-                {/* Assistant icon */}
-                {(() => {
-                  const AssistantIcon = getAssistantIcon(a.metadata?.icon as string)
-                  return (
-                    <div className="w-10 h-10 rounded-md bg-[#2a9d8f] flex items-center justify-center mb-3 shrink-0">
-                      <AssistantIcon size={20} className="text-white" />
-                    </div>
-                  )
-                })()}
-
-                {/* Name */}
-                <p className="text-base font-semibold text-foreground truncate">
-                  {a.name}
-                </p>
-
-                {/* Description */}
-                {a.description && (
-                  <p className="text-sm text-muted-foreground mt-1.5 line-clamp-3 leading-relaxed">
-                    {a.description}
-                  </p>
-                )}
-
-                <div className="flex-1" />
-
-                {/* Graph type badge */}
-                <span className="text-[11px] text-accent font-medium">
-                  {getGraphType(a.graph_id)?.label ?? a.graph_id}
-                </span>
-              </Link>
+              </div>
             ))}
 
             {/* New assistant card */}

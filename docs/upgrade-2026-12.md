@@ -203,11 +203,13 @@ environment variable.
 
 Not tested: real conversations with OpenAI and Anthropic, for lack of keys.
 
-## Known limits
+## Contrast in the light theme
 
-In the light theme, the brand colour (#2a9d8f) as small text does not reach the WCAG
-AA contrast of 4.5:1 (labels, links, "New conversation"). It predates this change and the
-theme was to be kept. The end-to-end tests check the dark theme, the default.
+The brand green as text reached 2.4:1 to 3.2:1 on the light surfaces; WCAG AA asks for
+4.5:1. Text now uses `--brand-text`, `#1a6b62` (4.55:1 or more). `#1f7a70` was tried first
+and stops at 3.7:1 on the sidebar. Orange and red text have darker tones too, and buttons
+dark text on the same green. axe now runs in both themes on every checked page, and
+`frontend/e2e/themes.spec.ts` adds the sign-in, picker, profile and admin pages.
 
 ## Next steps
 

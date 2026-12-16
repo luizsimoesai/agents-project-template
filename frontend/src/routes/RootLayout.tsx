@@ -1,6 +1,6 @@
 import { Outlet } from "react-router"
 import { ThemeProvider } from "@/components/providers/ThemeProvider"
-import { Toaster } from "sonner"
+import { Toaster } from "@/components/ui/sonner"
 import { QueryProvider } from "@/components/providers/QueryProvider"
 import { AuthProvider } from "@/components/providers/AuthProvider"
 import { SetupGate } from "@/components/auth/SetupGate"

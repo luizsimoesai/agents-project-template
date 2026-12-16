@@ -4,8 +4,8 @@ import { cn } from "@/lib/utils"
 import { ToolFallback } from "./ToolFallback"
 
 const STATUSES = {
-  completed: { label: "Done", Icon: CheckCircle2, className: "text-[#2a9d8f]" },
-  in_progress: { label: "In progress", Icon: CircleDot, className: "text-[#2a9d8f]" },
+  completed: { label: "Done", Icon: CheckCircle2, className: "text-brand-text" },
+  in_progress: { label: "In progress", Icon: CircleDot, className: "text-brand-text" },
   pending: { label: "To do", Icon: Circle, className: "text-muted-foreground" },
 }
 

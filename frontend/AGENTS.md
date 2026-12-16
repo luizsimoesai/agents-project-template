@@ -5,6 +5,7 @@
 - Do not write `useMemo` or `useCallback` for speed: React Compiler does it. Do not read refs while rendering.
 - Server state is in TanStack Query, the session in Zustand, the open conversation in assistant-ui's runtime. Do not copy one into another.
 - All requests go through `apiClient` or `langgraphClient`, which share `authFetch`. The access token stays in memory.
-- Every icon button needs an `aria-label`. The end-to-end tests run axe and a 360 px overflow check.
+- Green text uses `text-brand-text`, which is darker in the light theme; `#2a9d8f` is for backgrounds, borders and dots.
+- Every icon button needs an `aria-label`. The end-to-end tests run axe in both themes and a 360 px overflow check.
 - Before you finish, run `make check` from the repository root, and `make e2e` if you touched the chat, the setup or sign-in.
 - After a dependency change, type-check with `npx tsc -b --force`: the incremental cache hides errors in packages.

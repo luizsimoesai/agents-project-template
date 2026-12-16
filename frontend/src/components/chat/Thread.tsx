@@ -103,7 +103,7 @@ function AssistantMessage() {
   return (
     <MessagePrimitive.Root className="group py-5 px-6">
       <Label assistant>
-        <span className={cn(LABEL_CLASS, "text-[#2a9d8f]")}>assistant</span>
+        <span className={cn(LABEL_CLASS, "text-brand-text")}>assistant</span>
         {typeof modelId === "string" && (
           <span
             data-testid="model-chip"

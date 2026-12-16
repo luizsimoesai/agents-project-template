@@ -21,7 +21,7 @@ const components = memoize({
     <a
       target="_blank"
       rel="noopener noreferrer"
-      className="text-[#2a9d8f] underline underline-offset-2 hover:text-[#2a9d8f]/80"
+      className="text-brand-text underline underline-offset-2 hover:no-underline"
       {...props}
     />
   ),

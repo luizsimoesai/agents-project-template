@@ -30,7 +30,7 @@ export default function AdminPage() {
     <div className="p-4 sm:p-8 max-w-6xl w-full">
       <div className="flex items-center gap-2 mb-6">
         <ShieldCheck size={20} style={{ color: "#2a9d8f" }} />
-        <h1 className="text-xl font-mono font-semibold" style={{ color: "#2a9d8f" }}>
+        <h1 className="text-xl font-mono font-semibold text-brand-text">
           admin
         </h1>
       </div>

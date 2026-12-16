@@ -50,7 +50,7 @@ export default function ProfilePage() {
   return (
     <div className="p-8 max-w-2xl w-full">
       <div className="flex items-center gap-3 mb-6">
-        <h1 className="text-xl font-mono font-semibold" style={{ color: "#2a9d8f" }}>
+        <h1 className="text-xl font-mono font-semibold text-brand-text">
           profile
         </h1>
         {user?.is_admin && <Badge variant="outline" className="font-mono text-xs">admin</Badge>}
@@ -64,13 +64,13 @@ export default function ProfilePage() {
         <form onSubmit={handleSubmit(onSubmit)}>
           <CardContent className="space-y-4">
             <div className="space-y-1">
-              <Label>Name</Label>
-              <Input {...register("name")} />
+              <Label htmlFor="profile-name">Name</Label>
+              <Input id="profile-name" {...register("name")} />
               {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}
             </div>
             <div className="space-y-1">
-              <Label>Email</Label>
-              <Input type="email" {...register("email")} />
+              <Label htmlFor="profile-email">Email</Label>
+              <Input id="profile-email" type="email" {...register("email")} />
               {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
             </div>
             <div className="space-y-1">

@@ -32,7 +32,7 @@ export function ModelPicker({ models, value, onChange, compact, disabled }: Mode
         aria-label={`Model: ${value || "none"}`}
       >
         {!compact && (
-          <span className="px-2.5 h-full flex items-center bg-[#2a9d8f]/10 border-r border-[#2a9d8f]/30 text-[#2a9d8f]/80 shrink-0">
+          <span className="px-2.5 h-full flex items-center bg-[#2a9d8f]/10 border-r border-[#2a9d8f]/30 text-brand-text shrink-0">
             Model
           </span>
         )}

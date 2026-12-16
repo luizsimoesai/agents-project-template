@@ -46,9 +46,9 @@ export function ToolFallback({ toolName, args, result, isError, status }: ToolCa
         {isError ? (
           <XCircle size={12} className="shrink-0 text-destructive" />
         ) : done ? (
-          <CheckCircle2 size={12} className="shrink-0 text-[#2a9d8f]" />
+          <CheckCircle2 size={12} className="shrink-0 text-brand-text" />
         ) : running ? (
-          <Loader2 size={12} className="shrink-0 text-[#2a9d8f] animate-spin" />
+          <Loader2 size={12} className="shrink-0 text-brand-text animate-spin" />
         ) : (
           <CircleSlash size={12} className="shrink-0 text-muted-foreground" />
         )}

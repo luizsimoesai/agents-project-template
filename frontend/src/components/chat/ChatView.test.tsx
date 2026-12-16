@@ -300,7 +300,7 @@ describe("ChatView conversation", () => {
     await openChat()
     expect(await screen.findByText("Hello")).toBeInTheDocument()
     expect(screen.getByText("you")).toBeInTheDocument()
-    expect(screen.getByText("assistant")).toHaveClass("text-[#2a9d8f]")
+    expect(screen.getByText("assistant")).toHaveClass("text-brand-text")
     expect(screen.getAllByTestId("model-chip").map((e) => e.textContent)).toEqual(["openai:gpt-6-luna"])
   })
 
