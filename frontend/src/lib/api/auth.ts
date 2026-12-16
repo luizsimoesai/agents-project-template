@@ -4,8 +4,12 @@ import { useAuthStore } from "@/lib/store/auth"
 import type { UserRead, UserCreate } from "@/lib/types"
 
 export async function login(email: string, password: string): Promise<void> {
-  const res = await apiClient("/api/v1/auth/login", {
+  // Not apiClient: a 401 here means wrong credentials, not an expired session.
+  // Renewing it would fail and reload the page, hiding the message.
+  const res = await fetch(`${API_URL}/api/v1/auth/login`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ email, password }),
   })
   if (!res.ok) return throwOnError(res, "Invalid credentials")

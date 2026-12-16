@@ -29,3 +29,15 @@ test.describe.serial("validations", () => {
     )
   })
 })
+
+test("wrong credentials show why and keep what was typed", async ({ page }) => {
+  resetDatabase()
+  await createAccount(page)
+  await page.context().clearCookies()
+  await page.goto("/login")
+  await page.getByLabel("Email").fill(ADMIN.email)
+  await page.getByLabel("Password", { exact: true }).fill("not-the-right-password")
+  await page.getByRole("button", { name: "Sign in" }).click()
+  await expect(page.getByText("Invalid credentials")).toBeVisible()
+  await expect(page.getByLabel("Email")).toHaveValue(ADMIN.email)
+})
