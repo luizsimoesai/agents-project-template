@@ -5,6 +5,7 @@ import {
   ComposerPrimitive,
   MessagePrimitive,
   ThreadPrimitive,
+  type ToolCallMessagePartProps,
   useAuiState,
 } from "@assistant-ui/react"
 import { ArrowDown, Check, Copy, Pencil, RefreshCw } from "lucide-react"
@@ -15,6 +16,7 @@ import { COMPOSER_INPUT_CLASS } from "./ComposerFrame"
 import { MarkdownText } from "./MarkdownText"
 import { Reasoning } from "./Reasoning"
 import { toolUIs } from "./tool-uis"
+import { ToolApproval } from "./tool-uis/ToolApproval"
 import { ToolFallback } from "./tool-uis/ToolFallback"
 
 function Label({ children, assistant }: { children: ReactNode; assistant?: boolean }) {
@@ -85,11 +87,14 @@ function EditMessage() {
   )
 }
 
-const assistantParts = {
-  Text: MarkdownText,
-  Reasoning,
-  tools: { by_name: toolUIs, Fallback: ToolFallback },
+/** A pending approval looks the same for every tool; then the tool's own UI, if it has one. */
+function ToolCall(props: ToolCallMessagePartProps) {
+  if (props.approval && props.result === undefined) return <ToolApproval {...props} />
+  const ToolUI = toolUIs[props.toolName] ?? ToolFallback
+  return <ToolUI {...props} />
 }
+
+const assistantParts = { Text: MarkdownText, Reasoning, tools: { Override: ToolCall } }
 
 function AssistantMessage() {
   const modelId = useAuiState((s) => s.message.metadata.custom.model_id)

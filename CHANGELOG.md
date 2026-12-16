@@ -11,6 +11,9 @@ Notable changes to this template. To move an existing install to a new version, 
   an answer, copy answers and code, syntax highlighting, collapsed reasoning, and scrolling
   that stays where you are reading.
 - Stop now cancels the run on the server.
+- `deep_agent` plans appear as a checklist, and delegated tasks in their own card.
+- Tools can wait for a person's approval. The new `approval_agent` shows how, with a
+  simulated `send_email`. See [Adding a UI for a tool](README.md#adding-a-ui-for-a-tool).
 
 ### Changed
 

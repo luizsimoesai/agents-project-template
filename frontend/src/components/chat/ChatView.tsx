@@ -10,6 +10,7 @@ import type { AssistantRead } from "@/lib/types"
 import { Composer } from "./Composer"
 import { hasNoModels } from "./ComposerFrame"
 import type { SelectedModel } from "./conversation"
+import { InterruptCard } from "./InterruptCard"
 import { Thread } from "./Thread"
 import { useChatRuntime } from "./useChatRuntime"
 
@@ -131,6 +132,7 @@ export function ChatView({
       {initialMessage && <SendInitialMessage threadId={threadId} message={initialMessage} />}
       <NameThread threadId={threadId} />
       <Thread>
+        <InterruptCard />
         {runError && (
           <p role="alert" className="mx-auto w-full max-w-3xl px-4 pb-2 text-sm text-destructive">
             {runError}

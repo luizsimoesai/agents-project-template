@@ -7,6 +7,7 @@ here must be a decision.
 
 from typing import Any
 
+from src.agent.approval_agent.graph import graph as approval_agent
 from src.agent.basic_agent.graph import graph as basic_agent
 from src.agent.deep_agent.graph import graph as deep_agent
 from src.agent.model import DEFAULT_MODEL
@@ -19,6 +20,10 @@ def _tools(graph: Any) -> set[str]:
 
 def test_basic_agent_has_only_its_own_tools() -> None:
     assert _tools(basic_agent) == {"add", "multiply"}
+
+
+def test_approval_agent_has_only_its_own_tool() -> None:
+    assert _tools(approval_agent) == {"send_email"}
 
 
 def test_deep_agent_keeps_planning_and_delegation() -> None:

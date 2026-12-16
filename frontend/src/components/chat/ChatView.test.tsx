@@ -175,6 +175,78 @@ describe("ChatView run errors", () => {
   })
 })
 
+describe("ChatView agent tools", () => {
+  const call = (name: string, args: object) => ({ id: `c-${name}`, name, args, type: "tool_call" })
+  const result = (name: string, content: string) => ({
+    id: `r-${name}`, type: "tool", name, tool_call_id: `c-${name}`, content, status: "success",
+  })
+  const email = call("send_email", { to: "ana@example.com" })
+  const review = {
+    id: "i1",
+    value: {
+      action_requests: [{ name: "send_email", args: email.args, description: "Send this email?" }],
+      review_configs: [{ action_name: "send_email", allowed_decisions: ["approve", "reject"] }],
+    },
+  }
+
+  it("shows write_todos as a checklist", async () => {
+    const todos = [{ content: "Read", status: "completed" }, { content: "Write", status: "pending" }]
+    storedConversation([
+      human("h1", "Plan"), ai("a1", "", { tool_calls: [call("write_todos", { todos })] }),
+      result("write_todos", "Updated todo list"), ai("a2", "Planned"),
+    ])
+    await openChat()
+    const plan = await screen.findByRole("region", { name: "Plan" })
+    expect(within(plan).getAllByRole("listitem").map((e) => e.textContent)).toEqual(["Done:Read", "To do:Write"])
+  })
+
+  it("shows a delegated task and keeps the subagent's answer in its card", async () => {
+    storedConversation([
+      human("h1", "Delegate"),
+      ai("a1", "", { tool_calls: [call("task", { description: "Dig in", subagent_type: "general-purpose" })] }),
+      result("task", "Found it"), ai("a2", "Done"),
+    ])
+    await openChat()
+    const card = await screen.findByRole("region", { name: "Subagent general-purpose" })
+    expect(card).toHaveTextContent("Dig in")
+    expect(screen.getAllByText("Found it")).toHaveLength(1)
+    expect(within(card).getByText("Found it")).not.toBeVisible()
+  })
+
+  it.each([
+    ["Approve", "approve"],
+    ["Reject", "reject"],
+  ])("%s answers a tool's approval request, also after a reload", async (button, type) => {
+    storedConversation([human("h1", "Mail"), ai("a1", "", { tool_calls: [email] })], [{ interrupts: [review] }])
+    await openChat()
+    const card = await screen.findByRole("region", { name: "Approval request: send_email" })
+    expect(card).toHaveTextContent("Send this email?")
+    expect(card).toHaveTextContent("ana@example.com")
+    expect(screen.queryByRole("region", { name: "Approval request" })).toBeNull()
+    nextReply("All set")
+    await user.click(within(card).getByRole("button", { name: button }))
+    await waitFor(() => expect(sentRuns()).toHaveLength(1))
+    expect(sentRuns()[0]).toMatchObject({
+      input: null,
+      command: { resume: { decisions: [{ type }] } },
+      config: { configurable: { model: "anthropic:claude-sonnet-5-5" } },
+    })
+  })
+
+  it.each([
+    ["Approve", true],
+    ["Reject", false],
+  ])("%s answers a graph's own interrupt()", async (button, answer) => {
+    storedConversation([human("h1", "Go")], [{ interrupts: [{ id: "i9", value: { question: "Deploy now?" } }] }])
+    await openChat()
+    const card = await screen.findByRole("region", { name: "Approval request" })
+    expect(card).toHaveTextContent("Deploy now?")
+    nextReply("Ok")
+    await user.click(within(card).getByRole("button", { name: button }))
+    await waitFor(() => expect(sentRuns()[0]).toMatchObject({ command: { resume: { i9: answer } } }))
+  })
+})
+
 describe("ChatView conversation", () => {
   it("sends ?msg= once, with ?model=, and cleans the URL", async () => {
     storedThread({ thread_name: "Named" })

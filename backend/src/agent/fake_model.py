@@ -8,13 +8,14 @@ the format:
 - default: plain text;
 - ``BLOCKS_TRIGGER``: a reasoning block followed by text blocks, the shape
   OpenAI's Responses API produces (what GPT-6 uses with tools);
-- ``TOOL_TRIGGER``: calls the ``multiply`` tool first, then answers;
+- a key of ``TOOL_CALLS``: calls that tool first, then answers;
 - ``SLOW_TRIGGER``: a long reply, slow enough to be stopped;
 - ``ERROR_TRIGGER``: fails without answering.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import time
 import uuid
@@ -40,10 +41,38 @@ FAKE_REPLY = "Hello from the fake model."
 FAKE_REASONING = "The user said hello, so a greeting fits."
 BLOCKS_TRIGGER = "reply in blocks"
 TOOL_TRIGGER = "use the calculator"
+PLAN_TRIGGER = "make a plan"
+DELEGATE_TRIGGER = "delegate this"
+EMAIL_TRIGGER = "send the email"
 SLOW_TRIGGER = "take your time"
 ERROR_TRIGGER = "fail please"
 SLOW_WORDS = 100
 SLOW_DELAY = 0.1
+
+SUBTASK = "Look into the subtask."
+SUBAGENT_REPLY = "Finding from the subagent."
+
+TOOL_CALLS: dict[str, tuple[str, dict[str, Any]]] = {
+    TOOL_TRIGGER: ("multiply", {"a": 6, "b": 7}),
+    PLAN_TRIGGER: (
+        "write_todos",
+        {
+            "todos": [
+                {"content": "Read the request", "status": "completed"},
+                {"content": "Draft the answer", "status": "in_progress"},
+                {"content": "Check the answer", "status": "pending"},
+            ]
+        },
+    ),
+    DELEGATE_TRIGGER: (
+        "task",
+        {"description": SUBTASK, "subagent_type": "general-purpose"},
+    ),
+    EMAIL_TRIGGER: (
+        "send_email",
+        {"to": "ana@example.com", "subject": "Hello", "body": "See you at noon."},
+    ),
+}
 
 _Content = str | list[str | dict[str, Any]]
 
@@ -74,24 +103,28 @@ def _reply_slowly() -> Iterator[_Content]:
         yield f"{number} "
 
 
-def _call_calculator() -> Iterator[AIMessageChunk]:
+def _call_tool(name: str, args: dict[str, Any]) -> Iterator[AIMessageChunk]:
+    first = tool_call_chunk(
+        name=name, args="", id=f"call_{uuid.uuid4().hex[:8]}", index=0
+    )
+    yield AIMessageChunk(content="", tool_call_chunks=[first])
     # Arguments arrive in pieces, as the real providers send them.
-    call_id = f"call_{uuid.uuid4().hex[:8]}"
-    for name, args, part_id in (("multiply", "", call_id), (None, '{"a": 6, ', None)):
-        chunk = tool_call_chunk(name=name, args=args, id=part_id, index=0)
+    for piece in _words(json.dumps(args)):
+        chunk = tool_call_chunk(name=None, args=piece, id=None, index=0)
         yield AIMessageChunk(content="", tool_call_chunks=[chunk])
-    last = tool_call_chunk(name=None, args='"b": 7}', id=None, index=0)
-    yield AIMessageChunk(content="", tool_call_chunks=[last])
 
 
 def _answer(messages: Sequence[BaseMessage]) -> Iterator[AIMessageChunk]:
     asked = _last_human_text(messages)
     if ERROR_TRIGGER in asked:
         raise RuntimeError("The fake model was asked to fail.")
-    if TOOL_TRIGGER in asked and not isinstance(messages[-1], ToolMessage):
-        yield from _call_calculator()
-        return
-    parts: Iterator[_Content] = iter(_words(FAKE_REPLY))
+    for trigger, (name, args) in TOOL_CALLS.items():
+        if trigger in asked and not isinstance(messages[-1], ToolMessage):
+            yield from _call_tool(name, args)
+            return
+    parts: Iterator[_Content] = iter(
+        _words(SUBAGENT_REPLY if asked == SUBTASK else FAKE_REPLY)
+    )
     if BLOCKS_TRIGGER in asked:
         parts = _reply_in_blocks()
     elif SLOW_TRIGGER in asked:

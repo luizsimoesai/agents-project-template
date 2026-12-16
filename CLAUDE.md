@@ -81,7 +81,7 @@ JWT-based dual-layer auth:
 - "Test connection" (`src/services/provider_check.py`) runs server-side with fixed error strings.
 - `seeds/model_retirements.yaml` lists shutdowns announced by the providers; `ModelRead.retirement` (computed, `src/services/model_retirement.py`) makes Admin → Models warn about saved ones, and `GET /api/v1/models/retiring-usage` (admin) counts the assistants using them, never naming them. Nothing is changed automatically. After the date, `explain_shutdown` (`src/agent/model.py`) turns the provider's 403/404/410 into `ModelShutDownError`; the call is still made, in case the shutdown was postponed. `run-errors.ts` names the model and suggests one from the active catalogue (`findCatalogueReplacement`: the provider's suggestion, else the newest of the same provider and line), or the provider's suggestion when there is none.
 - `src/core/url_guard.py` rejects model/provider URLs that resolve to private, loopback, link-local or otherwise non-global addresses when `ENV_MODE=PRODUCTION` (unless `ALLOW_PRIVATE_MODEL_URLS=true`).
-- The `fake` provider (`src/agent/fake_model.py`, reply `Hello from the fake model.`; a message containing `reply in blocks` gets reasoning and text blocks, as OpenAI's Responses API sends) exists only with `ENV_MODE=TEST` + `FAKE_LLM_ENABLED=true`, for E2E.
+- The `fake` provider (`src/agent/fake_model.py`, reply `Hello from the fake model.`; trigger phrases at the top of the file give reasoning blocks, tool calls, a plan, a delegated task, an email to approve, a slow reply or an error) exists only with `ENV_MODE=TEST` + `FAKE_LLM_ENABLED=true`, for E2E.
 
 ### Production guards
 
@@ -89,15 +89,16 @@ JWT-based dual-layer auth:
 
 ### Agent / LangGraph Architecture
 
-Two graphs are registered in `aegra.json`:
+Three graphs are registered in `aegra.json`:
 - **`basic_agent`** (`src/agent/basic_agent/graph.py`): plain `create_agent` ReAct loop with the tools in `src/agent/basic_agent/tools.py`.
 - **`deep_agent`** (`src/agent/deep_agent/graph.py`): `create_deep_agent` with planning + sub-agent tools (`src/agent/deep_agent/tools.py`). DeepAgents 0.7 has no planning by default, so `TodoListMiddleware` is passed explicitly. Subagents do not inherit our middleware: each one must list `SelectedModelSummarization` and `configurable_model`, or it calls the static `DEFAULT_MODEL`. `SelectedModelSummarization` (`src/agent/summarization.py`) replaces DeepAgents' summarization by name: the selected model writes the summary, at 85% of its own window (`context_window` in the catalogue > LangChain's profile > `DEFAULT_CONTEXT_WINDOW` = 32,768). Tests: `tests/test_deep_agent_{delegation,summary}.py`, `frontend/e2e/deep-agent-model.spec.ts`. `tests/test_agent_graphs.py` pins the tools each graph exposes.
+- **`approval_agent`** (`src/agent/approval_agent/graph.py`): `create_agent` with `HumanInTheLoopMiddleware`; `send_email` (simulated) waits for Approve or Reject. The demonstration of human approval; keep it separate from the other two.
 
 Shared runtime model selection (`src/agent/model.py`):
 - **`Context`** dataclass — injected at runtime; holds `model` (e.g. `"anthropic:claude-sonnet-5-5"` or `"ollama/llama3:8b"`). `model_base_url` is still accepted but ignored: it is client input, and honouring it would send the stored key to any URL a user picks. The default model comes from `MODEL`. Assistants store their model in `context.model` — Aegra rejects `config.configurable` and `context` sent together.
 - **`DEFAULT_MODEL`** — the static `model=` of every graph; must equal the `is_default` entry of `seeds/models.yaml` (tested).
 - **`resolve_model_config(ctx)`** — returns a `ModelConfig` (provider, model, api_key, base_url, source, revision, context_window): the credential from `CredentialService`, and the base URL with precedence catalogue > credential > `MODEL_BASE_URL`. A model that is not active in the catalogue (and is not `MODEL`) raises `ModelNotAvailableError`. The chat shows these errors readably (`frontend/src/lib/run-errors.ts`; Aegra streams only `<Type>: execution failed`).
-- **`configurable_model`** — `@wrap_model_call` middleware (async only). It resolves the config, builds (or fetches from the cache) the `BaseChatModel`, and `request.override(model=...)` swaps it in. Both graphs pass `middleware=[configurable_model]`, so the static `model=` argument is effectively a placeholder — the middleware is the source of truth.
+- **`configurable_model`** — `@wrap_model_call` middleware (async only). It resolves the config, builds (or fetches from the cache) the `BaseChatModel`, and `request.override(model=...)` swaps it in. Every graph lists `configurable_model` in its middleware, so the static `model=` argument is effectively a placeholder — the middleware is the source of truth.
 - **`_split_provider`** — parses both `provider/model` and `provider:model` (first separator wins; `ollama/llama3:8b` keeps `:8b` as part of the model name).
 - **`_load(cfg)`** — `init_chat_model(...)` results in an LRU of 32 keyed by the full `ModelConfig` (see Provider credentials). For Ollama it sends `num_ctx` (the catalogue's `context_window`, or `DEFAULT_CONTEXT_WINDOW`) and records the same window in the model's `profile`, which the summary reads; `clear_model_cache()` empties it.
 
@@ -121,7 +122,7 @@ Aegra authorization (`src/auth/jwt.py`) scopes every thread/assistant operation 
 - **Logout**: `src/lib/api/auth.ts` `logout()` calls `POST /auth/logout` (invalidates `refresh_jti` + clears the cookie) then `clearAuth()`.
 - **Base URLs**: `API_URL` (`VITE_API_URL`) for `/api/v1/*`; `LANGGRAPH_URL` (`VITE_LANGGRAPH_URL`, defaults to `API_URL`) for threads, assistants and streaming — `apiClient(path, { base: "langgraph" })`. Both accept a path, resolved against the page origin.
 - **Errors**: `throwOnError` (`src/lib/api/errors.ts`) reads FastAPI's `{detail}` (string or 422 list) and Aegra's `{error, message}`.
-- **Streaming**: chat components use `useStream` from `@langchain/langgraph-sdk/react` directly with `apiUrl: LANGGRAPH_URL`.
+- **Chat**: assistant-ui on the LangGraph SDK. `useChatRuntime` and `conversation.ts` (`src/components/chat/`) are the only code that talks to Aegra; see `frontend/CLAUDE.md`.
 - **UI**: shadcn/ui components (Base UI primitives) + Tailwind CSS v4.
 
 ### Database
@@ -151,7 +152,7 @@ When adding a migration, set `down_revision` to the current `alembic heads` outp
 
 ## Frontend Routing Notes
 
-- `ChatLayout` keys `<main>` by pathname so pages remount when a route param changes. `ChatView` keeps per-thread state in refs and depends on this. Query-string changes must not remount it: removing `?msg=` happens while the first message is streaming.
+- `ChatLayout` keys `<main>` by pathname so pages remount when a route param changes. `ChatView` and its runtime keep per-thread state and depend on this. Query-string changes must not remount it: removing `?msg=` happens while the first message is streaming.
 - Render at most one `<title>` at a time. React inserts it before the default title from `index.html`, so nested titles conflict. `ChatLayout` owns the dynamic ones.
 - The `*` route sits inside `RequireAuth`: unknown URLs send guests to `/login`, not to the 404 page.
 - React Compiler runs through `@rolldown/plugin-babel` in `vite.config.ts`, because `@vitejs/plugin-react` 6 has no `babel` option.

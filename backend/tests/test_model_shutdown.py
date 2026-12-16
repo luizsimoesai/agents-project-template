@@ -15,6 +15,7 @@ import pytest
 from langchain_core.messages import HumanMessage
 
 from src.agent import model as model_module
+from src.agent.approval_agent.graph import graph as approval_agent
 from src.agent.basic_agent.graph import graph as basic_agent
 from src.agent.deep_agent.graph import graph as deep_agent
 from src.agent.model import (
@@ -86,7 +87,11 @@ async def _run(
     )
 
 
-@pytest.mark.parametrize("graph", [basic_agent, deep_agent], ids=["basic", "deep"])
+@pytest.mark.parametrize(
+    "graph",
+    [basic_agent, deep_agent, approval_agent],
+    ids=["basic", "deep", "approval"],
+)
 @pytest.mark.parametrize(
     ("model", "replacement"),
     [

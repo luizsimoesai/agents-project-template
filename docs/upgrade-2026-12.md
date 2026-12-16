@@ -184,7 +184,18 @@ The chat moved from the SDK's `useStream` to assistant-ui (`@assistant-ui/react`
 - Code highlighting loads with the first code block, one language at a time, and uses
   Shiki's JavaScript engine instead of WebAssembly.
 
-Open: in the light theme, the brand colour (#2a9d8f) as small text does not reach the WCAG
+## Plans, delegated tasks and approvals
+
+- `write_todos` is a checklist and `task` a card. The subagent's text does not reach the
+  main conversation: its tokens are not in the stream, only the tool's result is (tested).
+- Approvals use the adapter's support for `HumanInTheLoopMiddleware`, in its default
+  batched mode. A graph's own `interrupt()` gets a generic card.
+- `approval_agent` is a separate graph; `basic_agent` and `deep_agent` did not change.
+- Sending a message instead of answering cancels the pending tool call; it does not run.
+
+## Known limits
+
+In the light theme, the brand colour (#2a9d8f) as small text does not reach the WCAG
 AA contrast of 4.5:1 (labels, links, "New conversation"). It predates this change and the
 theme was to be kept. The end-to-end tests check the dark theme, the default.
 
