@@ -1,4 +1,4 @@
-import { formatRetirementDate } from "@/lib/model-retirement"
+import { type CatalogueModel, findCatalogueReplacement, formatRetirementDate } from "@/lib/model-retirement"
 import type { ModelRetirement } from "@/lib/types"
 
 /**
@@ -42,11 +42,19 @@ function errorType(err: unknown): string | undefined {
   return typeof message === "string" ? message.split(":", 1)[0]!.trim() : undefined
 }
 
-export function describeRunError(err: unknown, model?: RunModel): string {
+/** `catalogue`: where to look for a model to suggest in place of one that was shut down. */
+export function describeRunError(
+  err: unknown,
+  model?: RunModel,
+  catalogue: CatalogueModel[] = [],
+): string {
   const type = errorType(err)
   if (type === "ModelShutDownError" && model?.retirement) {
     const { date, replacement } = model.retirement
-    return `${model.model_id} was shut down by its provider on ${formatRetirementDate(date)}. Pick another model: the provider suggests ${replacement}. If it is not in the list, ask an admin to add it in Admin → Models.`
+    const shutDown = `${model.model_id} was shut down by its provider on ${formatRetirementDate(date)}.`
+    const available = findCatalogueReplacement(model.model_id, model.retirement, catalogue)
+    if (available) return `${shutDown} Pick another model: we suggest ${available}.`
+    return `${shutDown} Pick another model: the provider suggests ${replacement}. If it is not in the list, ask an admin to add it in Admin → Models.`
   }
   return (type && MESSAGES[type]) || GENERIC
 }

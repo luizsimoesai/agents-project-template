@@ -25,6 +25,11 @@ describe("describeRunError", () => {
     const text = describeRunError(streamError("ModelShutDownError"), model)
     expect(text).toContain("openai:gpt-4o was shut down by its provider on Jan 14, 2027")
     expect(text).toContain("suggests gpt-6-luna")
+    // A model people can pick right away comes before the provider's suggestion.
+    const luna = { model_id: "openai:gpt-6-luna", is_active: true, base_url: null }
+    expect(describeRunError(streamError("ModelShutDownError"), model, [luna])).toMatch(
+      /on Jan 14, 2027\. Pick another model: we suggest openai:gpt-6-luna\.$/,
+    )
     // Not in the catalogue this user sees: still not the generic message.
     expect(describeRunError(streamError("ModelShutDownError"))).toMatch(/was shut down/)
     // Other errors of the same model keep their own text.

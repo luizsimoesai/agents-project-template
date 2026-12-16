@@ -163,6 +163,31 @@ This project adds one migration, a nullable column (`llm_models.context_window`)
 
 No variable was added to or removed from `backend/.env` or `.env.prod`.
 
+## Chat on assistant-ui
+
+The chat moved from the SDK's `useStream` to assistant-ui (`@assistant-ui/react` 0.15.40,
+`@assistant-ui/react-langgraph` 0.14.43, `@assistant-ui/react-markdown` 0.14.27) and Shiki 4.
+
+- **Own components on assistant-ui's primitives**, not the files its registry copies:
+  those bring attachments, voice and dictation, and another look.
+- **One place for the session.** REST and LangGraph calls share `authFetch`
+  (`frontend/src/lib/api/client.ts`): same token, single-flight refresh and redirect.
+- **Stop** cancels the run on the server, not only the stream.
+- **Edit and regenerate** resume from the checkpoint before the message.
+- **Fixed:** the chat replaced a name given by the user after the next answer. It now
+  names only conversations without a name.
+- **Fixed:** the sidebar's icon links and buttons had no accessible name.
+- **Reasoning** is shown collapsed when the model sends it. Nothing asks for it.
+- **A model that was shut down:** the message suggests one from the catalogue first.
+- `react-markdown` and `@langchain/core` left `package.json`; assistant-ui still installs
+  them. `remark-gfm` stays: it is the plugin that gives assistant-ui tables and task lists.
+- Code highlighting loads with the first code block, one language at a time, and uses
+  Shiki's JavaScript engine instead of WebAssembly.
+
+Open: in the light theme, the brand colour (#2a9d8f) as small text does not reach the WCAG
+AA contrast of 4.5:1 (labels, links, "New conversation"). It predates this change and the
+theme was to be kept. The end-to-end tests check the dark theme, the default.
+
 ## Next steps
 
 - **Cache the model's window.** The summary and the call each read the credential and the

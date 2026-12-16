@@ -121,7 +121,7 @@ export function ChatView({
       // Signed out while it ran: the login page is already opening.
       if (!useAuthStore.getState().accessToken) return
       const modelId = usedModel?.id ?? assistant.context?.model
-      showError(describeRunError(error, models?.find((m) => m.model_id === modelId)))
+      showError(describeRunError(error, models?.find((m) => m.model_id === modelId), models))
     },
     onLoadError: () => showError("This conversation could not be loaded. Reload the page to try again."),
   })

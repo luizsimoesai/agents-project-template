@@ -3,6 +3,26 @@
 Notable changes to this template. To move an existing install to a new version, follow
 [Upgrading an existing install](README.md#upgrading-an-existing-install).
 
+## Unreleased
+
+### Added
+
+- The chat runs on [assistant-ui](https://www.assistant-ui.com): edit a message, regenerate
+  an answer, copy answers and code, syntax highlighting, collapsed reasoning, and scrolling
+  that stays where you are reading.
+- Stop now cancels the run on the server.
+
+### Changed
+
+- The message about a model that was shut down suggests a model from your catalogue, and
+  the provider's suggestion only when there is no equivalent.
+
+### Fixed
+
+- A conversation keeps the name you gave it. The chat used to replace it after the next
+  answer.
+- The sidebar's icon links and buttons have accessible names.
+
 ## v0.2.0 (2026-12-15)
 
 A security and dependency release for the backend. The chat looks the same.
