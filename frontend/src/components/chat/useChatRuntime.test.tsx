@@ -91,7 +91,7 @@ describe("useChatRuntime", () => {
     const failure = { error: "MissingCredentialError", message: "MissingCredentialError: execution failed" }
     nextRun([{ event: "error", data: failure }])
     await send("one")
-    await waitFor(() => expect(onRunError).toHaveBeenCalledExactlyOnceWith(failure))
+    await waitFor(() => expect(onRunError).toHaveBeenCalledExactlyOnceWith(failure, null))
 
     await idle()
     fakeClient.runs.stream.mockImplementationOnce(async function* () {

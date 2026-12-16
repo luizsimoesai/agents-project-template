@@ -17,8 +17,8 @@ describe("ChatInput", () => {
   it("shows a notice and keeps send disabled when no models exist", async () => {
     render(
       <ChatInput
-        onSubmit={vi.fn()} onStop={vi.fn()} isStreaming={false}
-        models={[]} selectedModelId="" onModelChange={vi.fn()}
+        onSubmit={vi.fn()}
+        models={[]}
       />,
     )
     expect(screen.getByText(/no model configured/i)).toBeInTheDocument()
@@ -27,26 +27,24 @@ describe("ChatInput", () => {
     expect(screen.getByRole("button")).toBeDisabled()
   })
 
-  it("guards the empty catalog even without a picker (new-assistant landing)", async () => {
-    // The landing page renders ChatInput with `models` but no `onModelChange`
-    // (it owns its own ModelPicker). The empty-catalog guard must still engage.
-    render(
-      <ChatInput
-        onSubmit={vi.fn()} onStop={vi.fn()} isStreaming={false}
-        models={[]}
-      />,
-    )
-    expect(screen.getByText(/no model configured/i)).toBeInTheDocument()
-    await userEvent.type(screen.getByPlaceholderText(/message/i), "hello")
-    expect(screen.getByRole("button")).toBeDisabled()
+  it("sends with Enter, not with Shift+Enter, and nothing while disabled", async () => {
+    const onSubmit = vi.fn()
+    const view = render(<ChatInput onSubmit={onSubmit} models={models} />)
+    const input = screen.getByPlaceholderText(/message/i)
+    await userEvent.type(input, "one{Shift>}{Enter}{/Shift}two")
+    expect(onSubmit).not.toHaveBeenCalled()
+    await userEvent.type(input, "{Enter}")
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith("one\ntwo")
+    expect(input).toHaveValue("")
+    view.rerender(<ChatInput onSubmit={onSubmit} models={models} disabled />)
+    expect(input).toBeDisabled()
   })
 
   it("enables send after typing when models exist", async () => {
     render(
       <ChatInput
-        onSubmit={vi.fn()} onStop={vi.fn()} isStreaming={false}
-        models={models} selectedModelId="anthropic:claude-sonnet-5-5"
-        onModelChange={vi.fn()}
+        onSubmit={vi.fn()}
+        models={models}
       />,
     )
     expect(screen.queryByText(/no model configured/i)).not.toBeInTheDocument()

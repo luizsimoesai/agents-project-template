@@ -106,6 +106,7 @@ function RailButton({
     <Tooltip>
       <TooltipTrigger
         type="button"
+        aria-label={label}
         onClick={onClick}
         className={railButtonClass(active, danger)}
       >
@@ -134,6 +135,7 @@ function RailLink({
       {/* Base UI render prop: TooltipTrigger merges its ARIA/ref/handlers
           onto the provided <Link>, so middle-click works natively. */}
       <TooltipTrigger
+        aria-label={label}
         render={<Link to={href} />}
         className={railButtonClass(active)}
       >

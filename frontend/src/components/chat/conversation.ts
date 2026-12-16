@@ -12,6 +12,19 @@ export interface SelectedModel {
   baseUrl: string | null
 }
 
+/** assistant-ui hands components only `additional_kwargs.metadata`; the model chip needs `model_id`. */
+function exposeModel(message: LangChainMessage): LangChainMessage {
+  if (message.type !== "ai") return message
+  const { model_id, metadata, ...kwargs } = (message.additional_kwargs ?? {}) as Record<string, unknown>
+  if (!model_id) return message
+  return { ...message, additional_kwargs: { ...kwargs, metadata: { ...(metadata as object), model_id } } }
+}
+
+function exposeModels<T>(values: T): T {
+  const messages = (values as StoredValues | null)?.messages
+  return Array.isArray(messages) ? { ...values, messages: messages.map(exposeModel) } : values
+}
+
 interface StoredValues {
   messages?: LangChainMessage[]
 }
@@ -19,7 +32,7 @@ interface StoredValues {
 export async function loadConversation(threadId: string, signal?: AbortSignal) {
   const state = await client.threads.getState<StoredValues>(threadId, undefined, { signal })
   return {
-    messages: state.values?.messages ?? [],
+    messages: (state.values?.messages ?? []).map(exposeModel),
     interrupts: (state.tasks ?? []).flatMap((task) => task.interrupts ?? []) as LangGraphInterruptState[],
   }
 }
@@ -56,6 +69,7 @@ interface RunOptions {
   assistantId: string
   /** Read when the run starts, so a retry or approval uses the current choice. */
   getModel: () => SelectedModel | null
+  onStart: (model: SelectedModel | null) => void
   /** Failures outside the stream's own "error" events, e.g. a refused request. */
   onFailure: (error: unknown) => void
 }
@@ -64,10 +78,12 @@ export function createRunStream({
   threadId,
   assistantId,
   getModel,
+  onStart,
   onFailure,
 }: RunOptions): LangGraphStreamCallback<LangChainMessage> {
   return async function* (messages, { abortSignal, command, checkpointId }) {
     const model = getModel()
+    onStart(model)
     let runId: string | undefined
     // Closing the connection already cancels the run; asking for it as well
     // covers proxies that keep the connection to the server open.
@@ -76,7 +92,7 @@ export function createRunStream({
     }
     abortSignal.addEventListener("abort", cancelRun, { once: true })
     try {
-      yield* client.runs.stream(threadId, assistantId, {
+      const events = client.runs.stream(threadId, assistantId, {
         input: messages.length > 0 ? { messages } : null,
         // "updates" is what carries interrupts.
         streamMode: ["values", "messages-tuple", "updates"],
@@ -91,6 +107,13 @@ export function createRunStream({
           config: { configurable: { model: model.id, model_base_url: model.baseUrl } },
         }),
       })
+      for await (const event of events) {
+        if (event.event === "values") yield { ...event, data: exposeModels(event.data) }
+        else if (event.event === "updates") {
+          const nodes = Object.entries(event.data ?? {}).map(([node, update]) => [node, exposeModels(update)])
+          yield { ...event, data: Object.fromEntries(nodes) }
+        } else yield event
+      }
     } catch (error) {
       if (!abortSignal.aborted) onFailure(error)
       throw error

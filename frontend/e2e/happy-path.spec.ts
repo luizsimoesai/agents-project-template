@@ -60,11 +60,14 @@ test.describe.serial("happy path", () => {
     await page.keyboard.press("Enter")
     await expect(page.getByText(FAKE_REPLY)).toBeVisible({ timeout: 30_000 })
 
-    // Same reply as content blocks: the text is shown, the reasoning is not.
+    // Same reply as content blocks: the reasoning stays collapsed.
     await page.getByPlaceholder("Message... (Enter to send)").fill(`Again, ${BLOCKS_TRIGGER}`)
     await page.keyboard.press("Enter")
     await expect(page.getByText(FAKE_REPLY)).toHaveCount(2, { timeout: 30_000 })
-    await expect(page.getByText(FAKE_REASONING)).toHaveCount(0)
+    await expect(page.getByText(FAKE_REASONING)).toBeHidden()
+    await page.getByText("Reasoning", { exact: true }).click()
+    await expect(page.getByText(FAKE_REASONING)).toBeVisible()
+    await checkStep(page)
     await page.reload()
     await expect(page.getByText(FAKE_REPLY)).toHaveCount(2)
 

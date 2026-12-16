@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react"
 import type { RemoteThreadListAdapter } from "@assistant-ui/react"
-import { useLangGraphRuntime } from "@assistant-ui/react-langgraph"
+import { type LangChainMessage, useLangGraphRuntime } from "@assistant-ui/react-langgraph"
 import { createRunStream, findCheckpoint, loadConversation, type SelectedModel } from "./conversation"
 
 const notHere = async () => {
@@ -26,7 +26,11 @@ interface ChatRuntimeOptions {
   threadId: string
   assistantId: string
   model: SelectedModel | null
-  onRunError: (error: unknown) => void
+  /** Shown by the composer: nothing can be sent. */
+  isSendDisabled?: boolean
+  onRunStart?: () => void
+  /** `model` is the one the failed run used. */
+  onRunError: (error: unknown, model: SelectedModel | null) => void
   onLoadError: () => void
 }
 
@@ -38,12 +42,17 @@ export function useChatRuntime({ threadId, assistantId, ...current }: ChatRuntim
   })
 
   const handlers = useMemo(() => {
-    const onRunError = (error: unknown) => latest.current.onRunError(error)
+    let model: SelectedModel | null = null
+    const onRunError = (error: unknown) => latest.current.onRunError(error, model)
     return {
       stream: createRunStream({
         threadId,
         assistantId,
         getModel: () => latest.current.model,
+        onStart: (used) => {
+          model = used
+          latest.current.onRunStart?.()
+        },
         onFailure: onRunError,
       }),
       load: async (id: string, config?: { signal: AbortSignal }) => {
@@ -54,6 +63,14 @@ export function useChatRuntime({ threadId, assistantId, ...current }: ChatRuntim
           throw error
         }
       },
+      getCheckpointId: async (id: string, messages: LangChainMessage[]) => {
+        try {
+          return await findCheckpoint(id, messages)
+        } catch (error) {
+          onRunError(error)
+          throw error
+        }
+      },
       eventHandlers: { onError: onRunError },
     }
   }, [threadId, assistantId])
@@ -61,8 +78,8 @@ export function useChatRuntime({ threadId, assistantId, ...current }: ChatRuntim
   return useLangGraphRuntime({
     ...handlers,
     threadId,
+    isSendDisabled: current.isSendDisabled,
     unstable_threadListAdapter: routeThreads,
     unstable_allowCancellation: true,
-    getCheckpointId: findCheckpoint,
   })
 }

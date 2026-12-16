@@ -77,6 +77,7 @@ function ThreadItem({
         <>
           <input
             ref={inputRef}
+            aria-label="Conversation name"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -85,6 +86,7 @@ function ThreadItem({
           />
           <button
             type="button"
+            aria-label="Save name"
             onClick={confirm}
             className="shrink-0 w-5 h-5 flex items-center justify-center rounded text-[#2a9d8f] hover:bg-[#2a9d8f]/10"
           >
@@ -92,6 +94,7 @@ function ThreadItem({
           </button>
           <button
             type="button"
+            aria-label="Cancel rename"
             onClick={(e) => { e.stopPropagation(); cancel() }}
             className="shrink-0 w-5 h-5 flex items-center justify-center rounded text-muted-foreground/60 hover:bg-white/10"
           >

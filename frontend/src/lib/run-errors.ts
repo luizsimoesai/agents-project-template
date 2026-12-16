@@ -18,6 +18,8 @@ const MESSAGES: Record<string, string> = {
     "This model is not available. An admin can add it in Admin → Models, or pick another model.",
   ModelShutDownError:
     "This model was shut down by its provider. Pick another model, or ask an admin to add a replacement in Admin → Models.",
+  CheckpointNotFound:
+    "This message cannot be edited or regenerated any more. Send a new one instead.",
   ContextOverflowError:
     "The message and the assistant's instructions do not fit this model's context window. Send a shorter message, pick a model with a larger window, or ask an admin to check context_window in Admin → Models.",
 }

@@ -1,7 +1,13 @@
 import "@testing-library/jest-dom/vitest"
 
-// jsdom does not implement scrollIntoView — stub it globally.
+// Layout APIs jsdom does not implement.
 Element.prototype.scrollIntoView = () => {}
+Element.prototype.scrollTo = () => {}
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
 
 // Node.js 25 ships a built-in localStorage that is incomplete (no .clear, no URL context).
 // Override with a proper in-memory implementation so vitest/jsdom tests work correctly.
