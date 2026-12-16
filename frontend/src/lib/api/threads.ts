@@ -74,15 +74,3 @@ export async function deleteThread(id: string): Promise<void> {
   const res = await apiClient(`/threads/${id}`, { base: "langgraph", method: "DELETE" })
   if (!res.ok) return throwOnError(res, "Failed to delete thread")
 }
-
-// GET /threads/{id}/state — returns the current thread state including all messages.
-// Returns an empty array if the thread has no state yet (new thread).
-export async function fetchThreadState(threadId: string): Promise<unknown[]> {
-  const res = await apiClient(`/threads/${threadId}/state`, { base: "langgraph" })
-  if (!res.ok) {
-    if (res.status === 404) return []
-    return throwOnError(res, "Failed to fetch thread history")
-  }
-  const data = await res.json()
-  return data?.values?.messages ?? []
-}

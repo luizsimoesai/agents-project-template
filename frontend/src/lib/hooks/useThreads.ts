@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { fetchThreads, createThread, deleteThread, fetchThreadState, updateThreadMetadata } from "@/lib/api/threads"
+import { fetchThreads, createThread, deleteThread, updateThreadMetadata } from "@/lib/api/threads"
 
 import type { ThreadCreate } from "@/lib/types"
 
@@ -42,16 +42,6 @@ export function useDeleteThread() {
   return useMutation({
     mutationFn: (id: string) => deleteThread(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: THREADS_KEY }),
-  })
-}
-
-// Loads prior messages from an existing thread via GET /threads/{id}/state.
-// Used as a fallback in ChatView until useStream starts receiving live messages.
-export function useThreadState(threadId: string) {
-  return useQuery({
-    queryKey: ["thread-state", threadId],
-    queryFn: () => fetchThreadState(threadId),
-    staleTime: Infinity, // don't re-fetch — useStream takes over once active
   })
 }
 
